@@ -1,0 +1,10 @@
+{
+  "name": "JazzLab Studio",
+  "short_name": "JazzLab",
+  "description": "Estudio interactivo de práctica de jazz, acompañamientos reales, charts de iReal Pro y análisis MIDI de improvisación.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#0e0f11",
+  "theme_color": "#0e0f11",
+  "orientation": "any"
+}

@@ -1,0 +1,653 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0e0f11" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>JazzLab — Estudio de Práctica e Improvisación</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <div class="app-shell" data-mobile-tab="chart">
+    <!-- LEFT SIDEBAR: REPERTOIRE -->
+    <aside class="sidebar" data-panel="library">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="4" width="20" height="16" rx="2.5" />
+            <line x1="7" y1="4" x2="7" y2="14" />
+            <line x1="12" y1="4" x2="12" y2="14" />
+            <line x1="17" y1="4" x2="17" y2="14" />
+            <line x1="9.5" y1="14" x2="9.5" y2="20" />
+            <line x1="14.5" y1="14" x2="14.5" y2="20" />
+          </svg>
+        </div>
+        <div class="brand-copy">
+          <h1>JazzLab</h1>
+          <span class="brand-sub">Repertorio &amp; Improvisación</span>
+        </div>
+        <div class="brand-tools">
+          <button id="btn-theme-toggle" class="icon-btn" title="Cambiar tema: Estudio Oscuro / Papel Real Book" aria-label="Cambiar tema">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+            </svg>
+          </button>
+          <button id="btn-share-app" class="icon-btn" title="Compartir enlace con amigos" aria-label="Compartir">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="18" cy="5" r="3" /><circle cx="6" cy="12" r="3" /><circle cx="18" cy="19" r="3" />
+              <line x1="8.59" y1="13.51" x2="15.42" y2="17.49" /><line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="sidebar-actions">
+        <button id="btn-new-song" class="btn btn-primary btn-sm">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          Nuevo
+        </button>
+        <button id="btn-import-ireal" class="btn btn-secondary btn-sm">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          Importar iReal
+        </button>
+      </div>
+
+      <div class="search-box">
+        <svg class="search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <input id="song-search" type="text" placeholder="Buscar estándar o estilo..." />
+      </div>
+
+      <div id="song-list" class="song-list"></div>
+
+      <div class="sidebar-footer">
+        <span><kbd>Espacio</kbd> Play · <kbd>←</kbd><kbd>→</kbd> BPM</span>
+      </div>
+    </aside>
+
+    <!-- MAIN WORKSPACE -->
+    <main class="main-stage" data-panel="stage">
+      <!-- TOP TRANSPORT BAR -->
+      <header class="transport-bar">
+        <div class="transport-left">
+          <button id="btn-play" class="btn-play" title="Reproducir / Detener (Espacio)">
+            <span id="play-icon">▶</span>
+            <span id="play-label">Play</span>
+          </button>
+
+          <div class="beat-display">
+            <div id="beat-dots" class="beat-dots">
+              <span class="beat-dot" data-beat="0">1</span>
+              <span class="beat-dot" data-beat="1">2</span>
+              <span class="beat-dot" data-beat="2">3</span>
+              <span class="beat-dot" data-beat="3">4</span>
+            </div>
+            <div id="status-badge" class="status-badge">Listo</div>
+          </div>
+        </div>
+
+        <div class="view-switcher desktop-only" role="tablist" aria-label="Modo de estudio">
+          <button id="tab-chart" class="view-tab active" data-view="chart" role="tab" aria-selected="true">Chart</button>
+          <button id="tab-solo" class="view-tab" data-view="solo" role="tab" aria-selected="false">Solo Lab <span class="tab-dot" id="solo-live-dot"></span></button>
+        </div>
+
+        <div class="transport-controls">
+          <div class="control-group">
+            <label>BPM</label>
+            <div class="stepper">
+              <button id="tempo-down" class="btn-icon" title="-5 BPM">−</button>
+              <input id="tempo-input" type="number" min="40" max="280" value="136" />
+              <button id="tempo-up" class="btn-icon" title="+5 BPM">+</button>
+            </div>
+          </div>
+
+          <div class="control-group">
+            <label>Estilo</label>
+            <select id="style-select">
+              <option value="swing">Medium Swing</option>
+              <option value="up-swing">Up-Tempo / Bebop</option>
+              <option value="two-feel">Two-Feel Swing</option>
+              <option value="ballad">Jazz Ballad</option>
+              <option value="jazz-waltz">Jazz Waltz (3/4)</option>
+              <option value="bossa">Bossa Nova</option>
+              <option value="samba">Jazz Samba</option>
+              <option value="afro-cuban">Afro-Cuban / Latin</option>
+              <option value="even-8ths">Modern Jazz (Even 8ths)</option>
+              <option value="funk-jazz">Jazz-Funk / Soul Jazz</option>
+              <option value="soul-6-8">Soul / Neo-Soul (6/8)</option>
+            </select>
+          </div>
+
+          <div class="control-group">
+            <label>Tono</label>
+            <div class="stepper">
+              <button id="transpose-down" class="btn-icon" title="-1 semitono">♭</button>
+              <button id="key-badge" class="key-badge" title="Clic para volver al tono original">Gm</button>
+              <button id="transpose-up" class="btn-icon" title="+1 semitono">♯</button>
+            </div>
+          </div>
+
+          <div class="control-group">
+            <label>Vueltas</label>
+            <select id="chorus-limit" title="Cantidad de vueltas antes del acorde final">
+              <option value="0">∞</option>
+              <option value="1">1</option>
+              <option value="2">2</option>
+              <option value="3">3</option>
+              <option value="4">4</option>
+              <option value="5">5</option>
+              <option value="6">6</option>
+              <option value="8">8</option>
+              <option value="12">12</option>
+            </select>
+          </div>
+
+          <button id="btn-mute-piano-quick" class="btn btn-trio" title="Silenciar el piano del acompañamiento para tocar tú">
+            Piano Comp <strong id="quick-piano-state">ON</strong>
+          </button>
+        </div>
+      </header>
+
+      <!-- SONG HEADER -->
+      <section class="chart-header">
+        <div class="song-meta">
+          <h2 id="song-title">Autumn Leaves</h2>
+          <span id="song-subtitle" class="muted">Jazz Standard — Forma AABC · 32 compases · 4/4</span>
+        </div>
+        <div class="chart-toolbar">
+          <label class="toggle-chip">
+            <input type="checkbox" id="toggle-harmony" checked />
+            <span>II-V-I</span>
+          </label>
+          <label class="toggle-chip">
+            <input type="checkbox" id="toggle-countin" checked />
+            <span>Count-in</span>
+          </label>
+          <button id="btn-edit-song" class="btn btn-secondary btn-sm">Editar</button>
+          <button id="btn-delete-song" class="btn btn-ghost btn-sm" title="Eliminar tema">✕</button>
+        </div>
+      </section>
+
+      <!-- VIEW 1: CHORD CHART -->
+      <section id="view-chart" class="chart-wrapper">
+        <div id="silent-banner" class="silent-banner hidden">
+          Compás mudo — mantén el pulso interno
+        </div>
+        <div id="chord-chart" class="chord-chart"></div>
+        <div class="chart-hint">
+          Toca un compás para verlo en el piano o saltar ahí. En PC, <strong>Shift + clic</strong> define el final de un loop.
+        </div>
+      </section>
+
+      <!-- VIEW 2: SOLO LAB (MIDI & TOUCH IMPROVISATION ANALYZER) -->
+      <section id="view-solo" class="solo-lab hidden">
+        <div class="solo-top-row">
+          <div class="solo-chord-stage">
+            <div class="solo-chord-card current">
+              <span class="micro-label">Acorde actual</span>
+              <div id="solo-cur-chord" class="solo-chord-big">Cm7</div>
+              <div id="solo-cur-guides" class="solo-chord-sub">Guide tones: Eb (b3) · Bb (b7)</div>
+            </div>
+            <div class="solo-chord-arrow">→</div>
+            <div class="solo-chord-card next">
+              <span class="micro-label">Siguiente</span>
+              <div id="solo-next-chord" class="solo-chord-med">F7</div>
+              <div id="solo-next-guides" class="solo-chord-sub">A (3) · Eb (b7)</div>
+            </div>
+          </div>
+
+          <div class="solo-score-card">
+            <div class="score-ring-wrap">
+              <span class="micro-label">Índice Musical</span>
+              <div id="solo-score-val" class="solo-score-val">—</div>
+              <span id="solo-notes-count" class="solo-notes-count">0 notas analizadas</span>
+            </div>
+            <div class="solo-controls-col">
+              <label class="solo-ctrl">
+                <span>Rango de solo (Split)</span>
+                <select id="solo-split-select" class="compact-select">
+                  <option value="60" selected>Mano derecha (≥ C4)</option>
+                  <option value="53">Desde F3 (≥ F3)</option>
+                  <option value="48">Desde C3 (≥ C3)</option>
+                  <option value="0">Todo el teclado</option>
+                </select>
+              </label>
+              <div class="solo-btn-row">
+                <label class="toggle-chip" title="Probar con las teclas A-K del PC">
+                  <input type="checkbox" id="toggle-pc-keys" />
+                  <span>Teclas A–K</span>
+                </label>
+                <button id="btn-reset-solo" class="btn btn-secondary btn-sm">Reiniciar</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="solo-card">
+          <div class="solo-card-head">
+            <span class="micro-label">Flujo de notas en tiempo real</span>
+            <div class="legend-row">
+              <span class="leg-dot leg-guide">Guide (3ª/7ª)</span>
+              <span class="leg-dot leg-chord">Acorde</span>
+              <span class="leg-dot leg-tension">Tensión</span>
+              <span class="leg-dot leg-scale">Escala</span>
+              <span class="leg-dot leg-approach">Aprox. cromática</span>
+              <span class="leg-dot leg-outside">Fuera</span>
+            </div>
+          </div>
+          <div id="solo-ribbon" class="solo-ribbon">
+            <span class="muted">Conecta tu teclado MIDI, toca el piano inferior o activa "Teclas A–K" para analizar tu solo en vivo.</span>
+          </div>
+        </div>
+
+        <div class="solo-grid-2">
+          <div class="solo-card">
+            <span class="micro-label">Recursos musicales detectados</span>
+            <div class="metrics-list">
+              <div class="metric-row">
+                <span>Guide Tones (3ª/7ª)</span>
+                <div class="meter"><div id="m-guide-bar" class="meter-fill fill-guide" style="width:0%"></div></div>
+                <strong id="m-guide-val">0%</strong>
+              </div>
+              <div class="metric-row">
+                <span>Precisión armónica</span>
+                <div class="meter"><div id="m-harm-bar" class="meter-fill fill-chord" style="width:0%"></div></div>
+                <strong id="m-harm-val">0%</strong>
+              </div>
+              <div class="metric-row">
+                <span>Tensiones (9/11/13/alt)</span>
+                <div class="meter"><div id="m-tens-bar" class="meter-fill fill-tension" style="width:0%"></div></div>
+                <strong id="m-tens-val">0%</strong>
+              </div>
+              <div class="metric-row">
+                <span>Vocabulario (Arp/Crom)</span>
+                <div class="meter"><div id="m-vocab-bar" class="meter-fill fill-scale" style="width:0%"></div></div>
+                <strong id="m-vocab-val">0%</strong>
+              </div>
+              <div class="metric-row">
+                <span>Fraseo y espacio</span>
+                <div class="meter"><div id="m-phrase-bar" class="meter-fill fill-approach" style="width:0%"></div></div>
+                <strong id="m-phrase-val">0%</strong>
+              </div>
+            </div>
+            <div class="solo-counters">
+              <div><strong id="c-arps">0</strong><span>Arpegios</span></div>
+              <div><strong id="c-approaches">0</strong><span>Aprox.</span></div>
+              <div><strong id="c-resolutions">0</strong><span>Conex. 3/7</span></div>
+              <div><strong id="c-phrases">0</strong><span>Frases</span></div>
+            </div>
+          </div>
+
+          <div class="solo-card">
+            <span class="micro-label">Diagnóstico y sugerencias</span>
+            <ul id="solo-feedback" class="solo-feedback">
+              <li>Toca con tu teclado MIDI (o el piano en pantalla) sobre la progresión para ver el análisis en vivo.</li>
+            </ul>
+            <span class="micro-label" style="margin-top:6px;">Mapa armónico por compás</span>
+            <div id="solo-heatmap" class="solo-heatmap"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- INTERACTIVE PIANO & HARMONY DOCK -->
+      <section class="piano-dock">
+        <div class="piano-dock-header">
+          <div class="piano-toggles">
+            <label class="toggle-chip chip-guide">
+              <input type="checkbox" id="toggle-guide" checked />
+              <span>Guide Tones</span>
+            </label>
+            <label class="toggle-chip chip-scale">
+              <input type="checkbox" id="toggle-scale" checked />
+              <span>Escala</span>
+            </label>
+            <label class="toggle-chip chip-voicing">
+              <input type="checkbox" id="toggle-voicing" checked />
+              <span>Voicing Rootless</span>
+            </label>
+          </div>
+          <div class="midi-group">
+            <span id="sustain-status" class="status-pill sustain-pill" title="Pedal de Sustain MIDI (CC 64)">SUSTAIN</span>
+            <div id="midi-status" class="status-pill">MIDI: Detectando...</div>
+          </div>
+        </div>
+
+        <div id="theory-info" class="theory-info"></div>
+        <div id="piano-container" class="piano-container"></div>
+      </section>
+    </main>
+
+    <!-- RIGHT INSPECTOR: MIXER, PRACTICE TOOLS & RECORDER -->
+    <aside class="right-panel" data-panel="mixer">
+      <div class="panel-card">
+        <div class="panel-head">
+          <h3>Mixer</h3>
+          <div id="sound-status" class="status-pill">Audio HD</div>
+        </div>
+
+        <div class="sound-selectors">
+          <div class="mixer-row">
+            <span class="track-tag">T</span>
+            <span class="mixer-label">Teclado</span>
+            <select id="piano-sound-select" class="compact-select">
+              <option value="grand">Grand Piano</option>
+              <option value="rhodes">Wurlitzer / EP</option>
+              <option value="organ">Hammond Organ</option>
+            </select>
+          </div>
+          <div class="mixer-row">
+            <span class="track-tag">B</span>
+            <span class="mixer-label">Bajo</span>
+            <select id="bass-sound-select" class="compact-select">
+              <option value="upright">Contrabajo Real</option>
+              <option value="electric">Bajo Eléctrico</option>
+            </select>
+          </div>
+          <div class="mixer-row">
+            <span class="track-tag">G</span>
+            <span class="mixer-label">Guitarra</span>
+            <select id="guitar-sound-select" class="compact-select">
+              <option value="jazz">Jazz Archtop</option>
+              <option value="nylon">Nylon (Bossa)</option>
+            </select>
+          </div>
+          <div class="mixer-row">
+            <span class="track-tag">D</span>
+            <span class="mixer-label">Batería</span>
+            <select id="drum-stick-select" class="compact-select">
+              <option value="auto">Auto (Escobillas → Ride)</option>
+              <option value="brushes">Solo Escobillas</option>
+              <option value="sticks">Baquetas (Ride)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="divider"></div>
+
+        <div class="mixer-row">
+          <button class="mute-btn" data-track="bass" title="Silenciar Bajo">B</button>
+          <span class="mixer-label">Bajo</span>
+          <input type="range" class="mixer-slider" data-track="bass" min="0" max="1" step="0.01" value="0.90" />
+        </div>
+        <div class="mixer-row">
+          <button class="mute-btn" data-track="piano" title="Silenciar Piano">P</button>
+          <span class="mixer-label">Piano</span>
+          <input type="range" class="mixer-slider" data-track="piano" min="0" max="1" step="0.01" value="0.65" />
+        </div>
+        <div class="mixer-row">
+          <button class="mute-btn muted" data-track="guitar" title="Activar / Silenciar Guitarra">G</button>
+          <span class="mixer-label">Guitarra</span>
+          <input type="range" class="mixer-slider" data-track="guitar" min="0" max="1" step="0.01" value="0.82" />
+        </div>
+        <div class="mixer-row">
+          <button class="mute-btn" data-track="drums" title="Silenciar Batería">D</button>
+          <span class="mixer-label">Batería</span>
+          <input type="range" class="mixer-slider" data-track="drums" min="0" max="1" step="0.01" value="0.78" />
+        </div>
+        <div class="mixer-row">
+          <span class="track-tag">M</span>
+          <span class="mixer-label">Metrónomo</span>
+          <select id="metro-mode" class="compact-select">
+            <option value="off">Off</option>
+            <option value="2and4">2 y 4 (Jazz)</option>
+            <option value="all">Todos</option>
+            <option value="beat1">Tiempo 1</option>
+          </select>
+        </div>
+        <div class="mixer-row">
+          <span class="track-tag">S</span>
+          <span class="mixer-label">Swing</span>
+          <input id="swing-slider" type="range" min="0.5" max="0.72" step="0.01" value="0.66" />
+        </div>
+
+        <div class="divider"></div>
+
+        <div class="mixer-row">
+          <span class="track-tag">L</span>
+          <span class="mixer-label">Buffer</span>
+          <select id="latency-select" class="compact-select" title="Tamaño de buffer / latencia de Web Audio">
+            <option value="ultra" selected>Ultra-baja (~5 ms)</option>
+            <option value="interactive">Baja / En vivo</option>
+            <option value="balanced">Balanceada (30 ms)</option>
+            <option value="playback">Estable (Alta)</option>
+          </select>
+        </div>
+        <div class="latency-meta">
+          <label class="switch-row" title="Desactívalo si escuchas el sonido propio de tu piano digital">
+            <input type="checkbox" id="midi-monitor-toggle" checked />
+            <span>Monitor MIDI</span>
+          </label>
+          <span id="latency-readout" class="latency-readout">Latencia: —</span>
+        </div>
+      </div>
+
+      <!-- PRACTICE TOOLS -->
+      <div class="panel-card">
+        <div class="panel-head">
+          <h3>Dinámica y Estudio</h3>
+        </div>
+
+        <div class="practice-block">
+          <label class="block-label">Dinámica de banda</label>
+          <select id="dynamics-mode" class="full-select">
+            <option value="waves">Olas (Sube y baja cada vuelta)</option>
+            <option value="random">Aleatorio musical</option>
+            <option value="manual">Manual (En vivo)</option>
+            <option value="off">Fijo (Siempre medio)</option>
+          </select>
+          <div class="dyn-buttons" id="dyn-buttons">
+            <button type="button" class="btn btn-sm dyn-btn" data-lvl="1">Suave</button>
+            <button type="button" class="btn btn-sm dyn-btn active" data-lvl="2">Medio</button>
+            <button type="button" class="btn btn-sm dyn-btn" data-lvl="3">Intenso</button>
+          </div>
+        </div>
+
+        <div class="practice-block">
+          <label class="block-label">Alternar 2 estilos</label>
+          <select id="alt-mode" class="full-select">
+            <option value="off">Desactivado</option>
+            <option value="section">Por sección (A ↔ B/C)</option>
+            <option value="chorus">Cada vuelta</option>
+            <option value="4bars">Cada 4 compases</option>
+            <option value="8bars">Cada 8 compases</option>
+          </select>
+          <select id="alt-style" class="full-select">
+            <option value="bossa">Estilo 2: Bossa Nova</option>
+            <option value="swing">Estilo 2: Medium Swing</option>
+            <option value="up-swing">Estilo 2: Up-Tempo / Bebop</option>
+            <option value="two-feel">Estilo 2: Two-Feel Swing</option>
+            <option value="ballad">Estilo 2: Jazz Ballad</option>
+            <option value="jazz-waltz">Estilo 2: Jazz Waltz (3/4)</option>
+            <option value="samba">Estilo 2: Jazz Samba</option>
+            <option value="afro-cuban">Estilo 2: Afro-Cuban / Latin</option>
+            <option value="even-8ths">Estilo 2: Modern Jazz</option>
+            <option value="funk-jazz">Estilo 2: Jazz-Funk</option>
+            <option value="soul-6-8">Estilo 2: Soul (6/8)</option>
+          </select>
+        </div>
+
+        <div class="practice-block">
+          <label class="switch-row">
+            <input type="checkbox" id="loop-enabled" />
+            <strong>Loop de compases</strong>
+          </label>
+          <div class="inline-fields">
+            <span>Del</span>
+            <input id="loop-start" type="number" min="1" value="1" class="num-sm" />
+            <span>al</span>
+            <input id="loop-end" type="number" min="1" value="4" class="num-sm" />
+          </div>
+        </div>
+
+        <div class="practice-block">
+          <label class="block-label">Compases mudos</label>
+          <select id="silent-mode" class="full-select">
+            <option value="off">Desactivado</option>
+            <option value="3on1off">3 con banda / 1 mudo</option>
+            <option value="2on2off">2 con banda / 2 mudos</option>
+            <option value="4on4off">4 con banda / 4 mudos</option>
+            <option value="random">Aleatorio (~30%)</option>
+          </select>
+        </div>
+
+        <div class="practice-block">
+          <label class="switch-row">
+            <input type="checkbox" id="trainer-enabled" />
+            <strong>Subida progresiva</strong>
+          </label>
+          <div class="inline-fields">
+            <span>+</span>
+            <input id="trainer-step" type="number" min="1" max="20" value="4" class="num-sm" />
+            <span>BPM c/</span>
+            <input id="trainer-chorus" type="number" min="1" max="8" value="2" class="num-sm" />
+            <span>vueltas</span>
+          </div>
+        </div>
+
+        <div class="practice-block">
+          <label class="switch-row">
+            <input type="checkbox" id="autotranspose-enabled" />
+            <strong>Transponer cada vuelta</strong>
+          </label>
+          <select id="autotranspose-step" class="full-select">
+            <option value="5">Ciclo de cuartas (+5 st)</option>
+            <option value="7">Ciclo de quintas (+7 st)</option>
+            <option value="1">Cromático (+1 st)</option>
+            <option value="2">Por tonos (+2 st)</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- RECORDER -->
+      <div class="panel-card">
+        <div class="panel-head">
+          <h3>Grabador</h3>
+          <span id="rec-timer" class="rec-timer">00:00</span>
+        </div>
+        <div class="rec-controls">
+          <button id="btn-record" class="btn btn-record">● Grabar toma</button>
+        </div>
+        <div id="rec-error" class="rec-error hidden"></div>
+        <div id="recordings-list" class="recordings-list"></div>
+      </div>
+    </aside>
+
+    <!-- MOBILE BOTTOM NAVIGATION BAR (Shown on screens <= 920px) -->
+    <nav class="mobile-nav" aria-label="Navegación móvil">
+      <button class="mnav-btn" data-mtab="library">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+        <span>Temas</span>
+      </button>
+      <button class="mnav-btn active" data-mtab="chart">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+        <span>Chart</span>
+      </button>
+      <button class="mnav-btn" data-mtab="solo">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+        <span>Solo Lab</span>
+      </button>
+      <button class="mnav-btn" data-mtab="mixer">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+        <span>Mixer</span>
+      </button>
+    </nav>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <!-- MODAL: CHART EDITOR -->
+  <div id="editor-modal" class="modal hidden">
+    <div class="modal-backdrop"></div>
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3 id="editor-modal-title">Editar Progresión</h3>
+        <button class="modal-close" data-close="editor-modal">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-grid">
+          <label>
+            Título
+            <input id="ed-title" type="text" placeholder="Ej. Stella by Starlight" />
+          </label>
+          <label>
+            Subtítulo / Forma
+            <input id="ed-composer" type="text" placeholder="Ej. Forma AABA — 32 compases" />
+          </label>
+          <label>
+            Tonalidad
+            <input id="ed-key" type="text" placeholder="Ej. Bb, Gm, C" value="C" />
+          </label>
+          <label>
+            Tempo (BPM)
+            <input id="ed-tempo" type="number" min="40" max="280" value="130" />
+          </label>
+          <label>
+            Estilo
+            <select id="ed-style">
+              <option value="swing">Medium Swing</option>
+              <option value="up-swing">Up-Tempo / Bebop</option>
+              <option value="two-feel">Two-Feel Swing</option>
+              <option value="ballad">Jazz Ballad</option>
+              <option value="jazz-waltz">Jazz Waltz (3/4)</option>
+              <option value="bossa">Bossa Nova</option>
+              <option value="samba">Jazz Samba</option>
+              <option value="afro-cuban">Afro-Cuban / Latin</option>
+              <option value="even-8ths">Modern Jazz (Even 8ths)</option>
+              <option value="funk-jazz">Jazz-Funk / Soul Jazz</option>
+              <option value="soul-6-8">Soul / Neo-Soul (6/8)</option>
+            </select>
+          </label>
+          <label>
+            Compás
+            <select id="ed-timesig">
+              <option value="4">4/4</option>
+              <option value="3">3/4 (Jazz Waltz)</option>
+              <option value="6">6/8 (Soul / Gospel)</option>
+            </select>
+          </label>
+        </div>
+
+        <label class="editor-textarea-label">
+          Progresión <small class="muted">(compases con <code>|</code>, repeticiones <code>|:</code> <code>:|</code>, secciones <code>[A]</code> <code>[INTRO]</code>, casillas <code>[1.]</code> <code>[2.]</code>)</small>
+          <textarea id="ed-chords" rows="7" placeholder="|: [A] Dm7 | G7 | [1.] Cmaj7 :| [2.] C6"></textarea>
+        </label>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" data-close="editor-modal">Cancelar</button>
+        <button id="btn-save-song" class="btn btn-primary">Guardar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: IREAL PRO IMPORTER -->
+  <div id="ireal-modal" class="modal hidden">
+    <div class="modal-backdrop"></div>
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3>Importar desde iReal Pro</h3>
+        <button class="modal-close" data-close="ireal-modal">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="muted">Pega un enlace <code>irealb://...</code> o selecciona un archivo <code>.html</code> exportado desde iReal Pro.</p>
+        <div class="file-upload-row">
+          <input id="ireal-file" type="file" accept=".html,.htm,.txt" />
+        </div>
+        <textarea id="ireal-input" rows="6" placeholder="Pega aquí tu enlace irealb://... o el HTML exportado"></textarea>
+        <div id="ireal-preview" class="ireal-preview"></div>
+      </div>
+      <div class="modal-footer">
+        <button id="btn-reset-library" class="btn btn-ghost" style="margin-right:auto">Restaurar biblioteca base</button>
+        <button class="btn btn-secondary" data-close="ireal-modal">Cancelar</button>
+        <button id="btn-confirm-ireal" class="btn btn-primary">Importar</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
