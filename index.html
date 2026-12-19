@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/styles.css?v=2" />
+  <link rel="stylesheet" href="css/styles.css?v=3" />
 </head>
 <body>
   <div class="app-shell" data-mobile-tab="chart">
@@ -370,6 +370,12 @@
 
         <div class="divider"></div>
 
+        <div class="mixer-row master-row">
+          <span class="track-tag master-tag" title="Volumen Maestro">V</span>
+          <span class="mixer-label"><strong>Maestro</strong> <small id="master-vol-pct" class="muted">88%</small></span>
+          <input id="master-volume-slider" type="range" class="mixer-slider" data-track="master" min="0" max="1" step="0.01" value="0.88" />
+        </div>
+
         <div class="mixer-row">
           <button class="mute-btn" data-track="bass" title="Silenciar Bajo">B</button>
           <span class="mixer-label">Bajo</span>
@@ -649,6 +655,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/app.js?v=2"></script>
+  <script type="module" src="js/app.js?v=3"></script>
 </body>
 </html>

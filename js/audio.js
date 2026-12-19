@@ -34,15 +34,15 @@ const DRUM_URLS = {
   kick:     TONE_BASE  + 'kick.mp3',
   snare1:   TONE_BASE  + 'snare.mp3',
   snare2:   PEARL_BASE + 'snare-03.wav',
-  hihat:    TONE_BASE  + 'hihat.mp3',
+  hihat:    PEARL_BASE + 'hihat-closed.wav', // Warm acoustic jazz hi-hat foot chick
   hhopen:   PEARL_BASE + 'hihat-open.wav',
   ride1:    PEARL_BASE + 'ride-01.wav',
   ride2:    PEARL_BASE + 'ride-02.wav',
   tom1:     TONE_BASE  + 'tom1.mp3',
   crash:    PEARL_BASE + 'splash-01.wav',
-  congaHi:  BONGO_BASE + 'tom1.mp3',       // Real hand drum (Llamador / Tambora slap)
-  congaLow: BONGO_BASE + 'tom3.mp3',       // Real low hand drum (Tambora hembra abierta)
-  handSlap: HAND_BASE  + 'hand3-mono.wav', // Real crisp hand slap
+  congaHi:  BONGO_BASE + 'tom1.mp3',
+  congaLow: BONGO_BASE + 'tom3.mp3',
+  handSlap: HAND_BASE  + 'hand3-mono.wav',
 };
 
 function midiToFreq(midi) {
@@ -504,12 +504,18 @@ export class JazzAudioEngine {
 
     const newLen = Math.max(1, len - firstIdx);
     const out = this.ctx.createBuffer(channels, newLen, buf.sampleRate);
-    const scale = 0.92 / peak;
+    const scale = 0.82 / peak;
+    const fadeInSamples = Math.min(Math.floor(buf.sampleRate * 0.003), Math.floor(newLen / 4));
+    const fadeOutSamples = Math.min(Math.floor(buf.sampleRate * 0.005), Math.floor(newLen / 4));
+
     for (let ch = 0; ch < channels; ch++) {
       const src = buf.getChannelData(ch);
       const dst = out.getChannelData(ch);
       for (let i = 0; i < newLen; i++) {
-        dst[i] = src[i + firstIdx] * scale;
+        let s = src[i + firstIdx] * scale;
+        if (i < fadeInSamples) s *= i / fadeInSamples;
+        else if (i > newLen - fadeOutSamples) s *= (newLen - i) / fadeOutSamples;
+        dst[i] = s;
       }
     }
     return out;
@@ -2069,31 +2075,32 @@ export class JazzAudioEngine {
     this.playSynthHiHat(time, velocity * 0.5, 0.65);
   }
 
-  // Realistic acoustic cross-stick / rimshot using pitched acoustic snare sample (NO toy oscillator!)
-  playRimshot(time, velocity = 0.38) {
-    const buf = this.drumBuffers.snare1 || this.drumBuffers.snare2;
+  // Warm acoustic cross-stick / rimshot (natural woody pitch, no harsh synthetic tick!)
+  playRimshot(time, velocity = 0.36) {
+    const buf = this.drumBuffers.snare2 || this.drumBuffers.snare1;
     if (buf && this.ctx) {
       const src = this.ctx.createBufferSource();
       src.buffer = buf;
-      src.playbackRate.value = 1.95 + (Math.random() - 0.5) * 0.06;
+      src.playbackRate.value = 1.18 + (Math.random() - 0.5) * 0.04;
 
       const bp = this.ctx.createBiquadFilter();
       bp.type = 'bandpass';
-      bp.frequency.setValueAtTime(1650, time);
-      bp.Q.value = 2.2;
+      bp.frequency.setValueAtTime(1150, time);
+      bp.Q.value = 1.1;
 
       const env = this.ctx.createGain();
-      env.gain.setValueAtTime(Math.min(0.95, velocity * 0.9), time);
-      env.gain.exponentialRampToValueAtTime(0.001, time + 0.055);
+      env.gain.setValueAtTime(0.0001, time);
+      env.gain.linearRampToValueAtTime(Math.min(0.85, velocity * 0.8), time + 0.004);
+      env.gain.exponentialRampToValueAtTime(0.001, time + 0.11);
 
       src.connect(bp);
       bp.connect(env);
       env.connect(this.drumsGain);
       src.start(time);
-      src.stop(time + 0.065);
+      src.stop(time + 0.12);
       return;
     }
-    this.playSynthHiHat(time, velocity * 0.5, 0.03);
+    this.playSynthHiHat(time, velocity * 0.4, 0.04);
   }
 
   playBrushSwish(time, duration, velocity = 0.16) {
@@ -2102,11 +2109,11 @@ export class JazzAudioEngine {
     noise.buffer = this.noiseBuffer;
     const bp = ctx.createBiquadFilter();
     bp.type = 'bandpass';
-    bp.frequency.setValueAtTime(3600, time);
-    bp.Q.value = 0.7;
+    bp.frequency.setValueAtTime(3000, time);
+    bp.Q.value = 0.65;
     const env = ctx.createGain();
     env.gain.setValueAtTime(0.0001, time);
-    env.gain.linearRampToValueAtTime(velocity, time + duration * 0.28);
+    env.gain.linearRampToValueAtTime(velocity, time + duration * 0.30);
     env.gain.exponentialRampToValueAtTime(0.0001, time + duration);
     noise.connect(bp);
     bp.connect(env);
@@ -2115,23 +2122,24 @@ export class JazzAudioEngine {
     noise.stop(time + duration + 0.02);
   }
 
-  playBrushTap(time, velocity = 0.16) {
+  playBrushTap(time, velocity = 0.14) {
+    // Soft velvety brush accent (no sharp 5ms static tick!)
     const ctx = this.ctx;
     const noise = ctx.createBufferSource();
     noise.buffer = this.noiseBuffer;
     const bp = ctx.createBiquadFilter();
     bp.type = 'bandpass';
-    bp.frequency.setValueAtTime(4800, time);
-    bp.Q.value = 1.2;
+    bp.frequency.setValueAtTime(2600, time);
+    bp.Q.value = 0.85;
     const env = ctx.createGain();
     env.gain.setValueAtTime(0.0001, time);
-    env.gain.linearRampToValueAtTime(velocity, time + 0.005);
-    env.gain.exponentialRampToValueAtTime(0.0001, time + 0.085);
+    env.gain.linearRampToValueAtTime(velocity, time + 0.018);
+    env.gain.exponentialRampToValueAtTime(0.0001, time + 0.13);
     noise.connect(bp);
     bp.connect(env);
     env.connect(this.drumsGain);
     noise.start(time);
-    noise.stop(time + 0.1);
+    noise.stop(time + 0.14);
   }
 
   playWoodblock(time, freq = 1100, velocity = 0.4) {

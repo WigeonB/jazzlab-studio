@@ -886,6 +886,12 @@ select:focus, input:focus, textarea:focus {
   display: grid; place-items: center;
 }
 
+.track-tag.master-tag {
+  background: var(--brass-dim);
+  border-color: var(--brass-line);
+  color: var(--brass-bright);
+}
+
 .mute-btn {
   width: 22px; height: 22px; border-radius: 4px;
   border: 1px solid var(--line-strong); background: var(--bg-3); color: var(--text);

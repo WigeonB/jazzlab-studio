@@ -12,7 +12,7 @@ import {
   analyzeHarmony,
 } from './theory.js';
 import { parseIRealInput } from './ireal.js';
-import { JazzAudioEngine } from './audio.js';
+import { JazzAudioEngine } from './audio.js?v=3';
 import { PianoVisualizer } from './piano.js';
 import { PracticeRecorder } from './recorder.js';
 import { SoloAnalyzer } from './solo-analyzer.js';
@@ -768,10 +768,24 @@ el.btnMutePianoQuick.addEventListener('click', () => {
   syncPianoMuteUI();
 });
 
-// Mixer sliders & mutes
+// Mixer sliders & mutes (including Master Volume with live % readout & persistence)
+const masterSlider = document.getElementById('master-volume-slider');
+const masterPct = document.getElementById('master-vol-pct');
+const savedMaster = (() => { try { return parseFloat(localStorage.getItem('jazzlab_master_vol')); } catch { return NaN; } })();
+if (Number.isFinite(savedMaster) && savedMaster >= 0 && savedMaster <= 1 && masterSlider) {
+  masterSlider.value = String(savedMaster);
+  audio.setVolume('master', savedMaster);
+  if (masterPct) masterPct.textContent = `${Math.round(savedMaster * 100)}%`;
+}
+
 document.querySelectorAll('.mixer-slider').forEach(slider => {
   slider.addEventListener('input', () => {
-    audio.setVolume(slider.dataset.track, parseFloat(slider.value));
+    const val = parseFloat(slider.value);
+    audio.setVolume(slider.dataset.track, val);
+    if (slider.dataset.track === 'master') {
+      if (masterPct) masterPct.textContent = `${Math.round(val * 100)}%`;
+      try { localStorage.setItem('jazzlab_master_vol', String(val)); } catch { /* ignore */ }
+    }
   });
 });
 
