@@ -803,6 +803,18 @@ select:focus, input:focus, textarea:focus {
 .sustain-pill { opacity: 0.42; letter-spacing: 0.06em; font-size: 10px; font-weight: 600; }
 .sustain-pill.sustain-on { opacity: 1; background: var(--brass-dim); border-color: var(--brass); color: var(--brass-bright); }
 
+.midi-audio-btn {
+  cursor: pointer;
+  color: var(--text-soft);
+  transition: background 0.12s, border-color 0.12s, color 0.12s;
+}
+.midi-audio-btn:hover { border-color: var(--line-strong); color: var(--text); }
+.midi-audio-btn.is-muted {
+  background: var(--brass-dim);
+  border-color: var(--brass-line);
+  color: var(--brass-bright);
+}
+
 .theory-info { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-height: 22px; }
 .theory-pill { background: var(--bg-2); border: 1px solid var(--line); border-radius: 4px; padding: 3px 8px; font-size: 11px; color: var(--text-soft); }
 .pill-label { color: var(--text-muted); font-size: 9.5px; text-transform: uppercase; letter-spacing: 0.05em; margin-right: 4px; }

@@ -79,6 +79,7 @@ const el = {
   latencySelect: document.getElementById('latency-select'),
   latencyReadout: document.getElementById('latency-readout'),
   midiMonitorToggle: document.getElementById('midi-monitor-toggle'),
+  btnMidiAudioQuick: document.getElementById('btn-midi-audio-quick'),
 
   metroMode: document.getElementById('metro-mode'),
   swingSlider: document.getElementById('swing-slider'),
@@ -677,9 +678,33 @@ el.latencySelect?.addEventListener('change', () => {
   audio.setLatencyMode(el.latencySelect.value);
 });
 
-el.midiMonitorToggle?.addEventListener('change', () => {
-  audio.midiMonitorEnabled = el.midiMonitorToggle.checked;
+function setMidiMonitor(enabled, notify = false) {
+  audio.midiMonitorEnabled = Boolean(enabled);
   if (!audio.midiMonitorEnabled) audio.releaseAllLiveNotes();
+  if (el.midiMonitorToggle) el.midiMonitorToggle.checked = audio.midiMonitorEnabled;
+  if (el.btnMidiAudioQuick) {
+    el.btnMidiAudioQuick.classList.toggle('is-muted', !audio.midiMonitorEnabled);
+    el.btnMidiAudioQuick.innerHTML = audio.midiMonitorEnabled
+      ? 'Audio MIDI: <strong>ON</strong>'
+      : 'Audio MIDI: <strong>OFF (DAW)</strong>';
+  }
+  try { localStorage.setItem('jazzlab_midi_monitor', audio.midiMonitorEnabled ? '1' : '0'); } catch { /* ignore */ }
+  if (notify) {
+    showToast(audio.midiMonitorEnabled
+      ? 'Sonido MIDI interno activado'
+      : 'Audio MIDI silenciado (solo backing + análisis para usar con Ableton/VST)');
+  }
+}
+
+const savedMidiMon = (() => { try { return localStorage.getItem('jazzlab_midi_monitor'); } catch { return null; } })();
+if (savedMidiMon === '0') setMidiMonitor(false, false);
+
+el.midiMonitorToggle?.addEventListener('change', () => {
+  setMidiMonitor(el.midiMonitorToggle.checked, true);
+});
+
+el.btnMidiAudioQuick?.addEventListener('click', () => {
+  setMidiMonitor(!audio.midiMonitorEnabled, true);
 });
 
 el.chorusLimit.addEventListener('change', () => {
