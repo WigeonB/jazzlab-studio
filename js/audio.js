@@ -24,6 +24,8 @@ export const RHYTHM_STYLES = [
   { id: 'even-8ths',  label: 'Modern Jazz (Even 8ths)', defaultTimeSig: 4 },
   { id: 'funk-jazz',  label: 'Jazz-Funk / Soul Jazz',   defaultTimeSig: 4 },
   { id: 'soul-6-8',   label: 'Soul / Neo-Soul (6/8)',   defaultTimeSig: 6 },
+  { id: 'jazz-5-4',   label: 'Jazz 5/4 (Take Five 3+2)', defaultTimeSig: 5 },
+  { id: 'jazz-7-8',   label: 'Modern Jazz 7/8 (2+2+3)',  defaultTimeSig: 7 },
 ];
 
 const PEARL_BASE = 'https://cdn.jsdelivr.net/gh/oramics/sampled@master/DRUMS/pearl-master-studio/samples/';
@@ -126,6 +128,11 @@ export class JazzAudioEngine {
     this.silentMode = 'off';
     this.silentBarCounter = 0;
     this.currentBarSilent = false;
+
+    // Trading Fours / Eights mode ('off' | '4s' | '8s')
+    this.tradingMode = 'off';
+    this.currentBarDrumSolo = false;
+    this.tradingStatusText = '';
 
     this.tempoTrainer = { enabled: false, step: 4, everyChoruses: 2, maxTempo: 240 };
     this.autoTranspose = { enabled: false, step: 5 };
@@ -853,7 +860,9 @@ export class JazzAudioEngine {
   }
 
   getTimeSig() {
+    if (this.style === 'jazz-5-4') return 5;
     if (this.style === 'soul-6-8') return 6;
+    if (this.style === 'jazz-7-8') return 7;
     if (this.style === 'jazz-waltz') return 3;
     return this.song?.timeSignature || 4;
   }
@@ -923,6 +932,20 @@ export class JazzAudioEngine {
   }
 
   evaluateSilentBar() {
+    // Evaluate Trading Fours / Eights (4 bars full band / 4 bars drum solo)
+    if (this.tradingMode === '4s' || this.tradingMode === '8s') {
+      const span = this.tradingMode === '4s' ? 4 : 8;
+      const posInCycle = this.silentBarCounter % (span * 2);
+      this.currentBarDrumSolo = posInCycle >= span;
+      const barInTurn = (posInCycle % span) + 1;
+      this.tradingStatusText = this.currentBarDrumSolo
+        ? `Solo de Batería (${barInTurn}/${span})`
+        : `Tu turno (${barInTurn}/${span})`;
+    } else {
+      this.currentBarDrumSolo = false;
+      this.tradingStatusText = '';
+    }
+
     if (this.silentMode === 'off') {
       this.currentBarSilent = false;
       return;
@@ -985,11 +1008,16 @@ export class JazzAudioEngine {
     this.scheduleMetronome(time, this.currentBeat);
 
     if (!isSilent) {
-      this.scheduleDrums(time, this.currentBeat, beatDur, timeSig, mctx);
-      if (chordInfo?.parsed) {
-        this.scheduleBass(time, this.currentBeat, beatDur, timeSig, chordInfo.parsed, nextRootPc, mctx);
-        this.schedulePiano(time, this.currentBeat, beatDur, timeSig, chordInfo.parsed, mctx);
-        this.scheduleGuitar(time, this.currentBeat, beatDur, timeSig, chordInfo.parsed, mctx);
+      if (this.currentBarDrumSolo) {
+        // Trading Fours / Eights: band drops out, drummer takes a musical solo!
+        this.scheduleDrumSoloBeat(time, this.currentBeat, beatDur, timeSig, mctx);
+      } else {
+        this.scheduleDrums(time, this.currentBeat, beatDur, timeSig, mctx);
+        if (chordInfo?.parsed) {
+          this.scheduleBass(time, this.currentBeat, beatDur, timeSig, chordInfo.parsed, nextRootPc, mctx);
+          this.schedulePiano(time, this.currentBeat, beatDur, timeSig, chordInfo.parsed, mctx);
+          this.scheduleGuitar(time, this.currentBeat, beatDur, timeSig, chordInfo.parsed, mctx);
+        }
       }
     }
 
@@ -1002,10 +1030,12 @@ export class JazzAudioEngine {
       maxChoruses: this.maxChoruses,
       chordSymbol: chordInfo?.symbol || '',
       isSilent,
+      isDrumSolo: this.currentBarDrumSolo,
+      tradingStatusText: this.tradingStatusText,
       tempo: this.tempo,
       transpose: this.transpose,
       activeStyle: mctx.activeStyle,
-      dynamicLabel: this.inIntro ? 'Intro (solo al inicio)' : mctx.dynamicLabel,
+      dynamicLabel: this.inIntro ? 'Intro' : mctx.dynamicLabel,
     });
   }
 
@@ -1228,6 +1258,30 @@ export class JazzAudioEngine {
       return;
     }
 
+    if (style === 'jazz-5-4') {
+      // Classic 5/4 Jazz Bass (Take Five 3+2): Root on 1, 5th on 3, Root/3rd on 4, approach on 5
+      if (beat === 0) this.triggerBass(time, rootMidi, beatDur * 1.4, 0.90 * e);
+      else if (beat === 2) this.triggerBass(time, fifthMidi, beatDur * 0.95, 0.80 * e);
+      else if (beat === 3) this.triggerBass(time, twoChordsInBar ? rootMidi : (rootMidi + third), beatDur * 0.95, 0.84 * e);
+      else if (beat === 4) {
+        const app = nextRootPc !== null ? this.nearestApproach(rootMidi, nextRootPc) : fifthMidi;
+        this.triggerBass(time, app, beatDur * 0.9, 0.78 * e);
+      }
+      return;
+    }
+
+    if (style === 'jazz-7-8') {
+      // Modern 7/8 Jazz Bass (2+2+3): Root on 1, 5th on 3, 3rd on 5, approach on 7
+      if (beat === 0) this.triggerBass(time, rootMidi, beatDur * 1.85, 0.90 * e);
+      else if (beat === 2) this.triggerBass(time, fifthMidi, beatDur * 1.8, 0.82 * e);
+      else if (beat === 4) this.triggerBass(time, twoChordsInBar ? rootMidi : (rootMidi + third), beatDur * 1.8, 0.84 * e);
+      else if (beat === 6) {
+        const app = nextRootPc !== null ? this.nearestApproach(rootMidi, nextRootPc) : fifthMidi;
+        this.triggerBass(time, app, beatDur * 0.9, 0.78 * e);
+      }
+      return;
+    }
+
     if (style === 'jazz-waltz') {
       let midi = rootMidi;
       if (beat === 0) midi = rootMidi;
@@ -1373,6 +1427,22 @@ export class JazzAudioEngine {
       if (beat === 0) this.triggerPianoChord(time, voicing, beatDur * 1.4, 0.55 * e, true);
       else if (beat === 1) this.triggerPianoChord(time + beatDur * 0.5, voicing, beatDur * 1.2, 0.46 * e);
       else if (beat === 2 && twoChords) this.triggerPianoChord(time, voicing, beatDur * 1.5, 0.52 * e);
+      return;
+    }
+
+    if (style === 'jazz-5-4') {
+      // Classic Dave Brubeck / Take Five 3+2 Piano Comping (1, 2&, 4)
+      if (beat === 0) this.triggerPianoChord(time, voicing, beatDur * 1.35, 0.58 * e, false);
+      else if (beat === 1) this.triggerPianoChord(time + swingOffset, voicing, beatDur * 0.9, 0.48 * e, false);
+      else if (beat === 3) this.triggerPianoChord(time, voicing, beatDur * 1.4, 0.56 * e, false);
+      return;
+    }
+
+    if (style === 'jazz-7-8') {
+      // Modern 7/8 (2+2+3) Piano Comping (1, 3, 5)
+      if (beat === 0) this.triggerPianoChord(time, voicing, beatDur * 1.7, 0.56 * e, true);
+      else if (beat === 2) this.triggerPianoChord(time, voicing, beatDur * 1.6, 0.48 * e, false);
+      else if (beat === 4) this.triggerPianoChord(time, voicing, beatDur * 2.2, 0.54 * e, true);
       return;
     }
 
@@ -1708,6 +1778,34 @@ export class JazzAudioEngine {
       return;
     }
 
+    if (style === 'jazz-5-4') {
+      // Classic Joe Morello 5/4 Jazz Ride (3+2: 1, 2, 2&, 3, 4, 4&, 5) + Hi-Hat on 2 & 5 + Snare on 4
+      if (useBrushes) {
+        this.playBrushSwish(time, beatDur * 0.9, (beat === 0 || beat === 3 ? 0.22 : 0.13) * e);
+      } else {
+        this.playRide(time, (beat === 0 || beat === 3 ? 0.42 : 0.30) * e);
+        if (beat === 1 || beat === 3) this.playRide(time + swingOff, 0.26 * e);
+      }
+      if (beat === 1 || beat === 4) this.playHiHat(time, 0.32 * e);
+      if (beat === 0) this.playKick(time, 0.32 * e);
+      if (beat === 3) this.playSnare(time, (lvl === 1 ? 0.32 : 0.46) * e);
+      return;
+    }
+
+    if (style === 'jazz-7-8') {
+      // Modern 7/8 Jazz Groove (2+2+3): Ride/HH on 1..7 accenting 1, 3, 5 + Kick on 1 & 5 + Snare on 3 & 6
+      const accent = beat === 0 || beat === 2 || beat === 4;
+      if (useBrushes) {
+        this.playBrushSwish(time, beatDur * 0.85, (accent ? 0.22 : 0.12) * e);
+      } else {
+        this.playRide(time, (accent ? 0.40 : 0.24) * e);
+      }
+      if (beat === 0 || beat === 4) this.playKick(time, 0.46 * e);
+      if (beat === 2 || beat === 5) this.playSnare(time, (lvl === 1 ? 0.34 : 0.48) * e);
+      if (beat === 3 || beat === 6) this.playHiHat(time, 0.28 * e);
+      return;
+    }
+
     if (style === 'jazz-waltz') {
       if (useBrushes) {
         // Pure 3/4 Brushes — ZERO RIDE
@@ -1770,6 +1868,54 @@ export class JazzAudioEngine {
         this.playSnare(time + swingOff, 0.48 * e);
         if (Math.random() < 0.52) this.playKick(time + swingOff, 0.44 * e);
       }
+    }
+  }
+
+  /**
+   * Expressive Jazz Drum Solo generator for Trading Fours / Trading Eights!
+   * Keeps hi-hat foot time on 2 & 4 so the soloist never loses the form while drums improvise!
+   */
+  scheduleDrumSoloBeat(time, beat, beatDur, timeSig, mctx) {
+    if (this.mutes.drums) return;
+    const e = Math.max(0.95, mctx.energy);
+    const swingOff = beatDur * this.swingRatio;
+
+    // Keep subtle hi-hat foot chick on 2 & 4 so the pianist always feels the form clearly!
+    if (beat === 1 || beat === 3) {
+      this.playHiHat(time, 0.34 * e);
+    }
+
+    // Conversational melodic drum solo phrases (snare, tom, kick, ride accents)
+    const r = Math.random();
+    if (beat === 0) {
+      if (r < 0.5) {
+        this.playSnare(time, 0.48 * e);
+        this.playTom(time + swingOff, 0.44 * e);
+      } else {
+        this.playKick(time, 0.52 * e);
+        this.playSnare(time + swingOff, 0.42 * e);
+      }
+    } else if (beat === 1) {
+      if (r < 0.6) {
+        this.playSnare(time, 0.40 * e);
+        this.playSnare(time + swingOff, 0.46 * e);
+      } else {
+        this.playTom(time + swingOff, 0.46 * e);
+      }
+    } else if (beat === 2) {
+      if (r < 0.55) {
+        this.playTom(time, 0.48 * e);
+        this.playKick(time + swingOff, 0.46 * e);
+      } else {
+        this.playRide(time, 0.44 * e);
+        this.playSnare(time + swingOff, 0.48 * e);
+      }
+    } else {
+      // Beat 4 (or last beat): triplet turnaround pickup!
+      this.playSnare(time, 0.44 * e);
+      this.playTom(time + beatDur * 0.33, 0.46 * e);
+      this.playSnare(time + beatDur * 0.66, 0.54 * e);
+      this.playKick(time + beatDur * 0.66, 0.46 * e);
     }
   }
 

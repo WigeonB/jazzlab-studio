@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/styles.css?v=3" />
+  <link rel="stylesheet" href="css/styles.css?v=4" />
 </head>
 <body>
   <div class="app-shell" data-mobile-tab="chart">
@@ -47,14 +47,16 @@
         </div>
       </div>
 
-      <div class="sidebar-actions">
-        <button id="btn-new-song" class="btn btn-primary btn-sm">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      <div class="sidebar-actions sidebar-actions-3">
+        <button id="btn-new-song" class="btn btn-primary btn-sm" title="Crear nuevo chart">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
           Nuevo
         </button>
-        <button id="btn-import-ireal" class="btn btn-secondary btn-sm">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-          Importar iReal
+        <button id="btn-drills" class="btn btn-secondary btn-sm" title="Generar ejercicios en 12 tonos (Shedding Lab)">
+          Ejercicios
+        </button>
+        <button id="btn-import-ireal" class="btn btn-secondary btn-sm" title="Importar enlace o HTML de iReal Pro">
+          iReal
         </button>
       </div>
 
@@ -120,6 +122,8 @@
               <option value="even-8ths">Modern Jazz (Even 8ths)</option>
               <option value="funk-jazz">Jazz-Funk / Soul Jazz</option>
               <option value="soul-6-8">Soul / Neo-Soul (6/8)</option>
+              <option value="jazz-5-4">Jazz 5/4 (Take Five)</option>
+              <option value="jazz-7-8">Modern Jazz 7/8</option>
             </select>
           </div>
 
@@ -168,6 +172,12 @@
             <input type="checkbox" id="toggle-countin" checked />
             <span>Count-in</span>
           </label>
+          <select id="blind-mode-select" class="toolbar-select" title="Entrenamiento auditivo: oculta acordes para tocar de oído">
+            <option value="off">Acordes: Visibles</option>
+            <option value="half">Ocultar 50%</option>
+            <option value="all">Modo Ciego</option>
+          </select>
+          <button id="btn-export-midi" class="btn btn-secondary btn-sm" title="Descargar acompañamiento multipista (.mid) para Ableton / DAW">Exportar .mid</button>
           <button id="btn-edit-song" class="btn btn-secondary btn-sm">Editar</button>
           <button id="btn-delete-song" class="btn btn-ghost btn-sm" title="Eliminar tema">✕</button>
         </div>
@@ -178,9 +188,10 @@
         <div id="silent-banner" class="silent-banner hidden">
           Compás mudo — mantén el pulso interno
         </div>
+        <div id="trading-banner" class="trading-banner hidden"></div>
         <div id="chord-chart" class="chord-chart"></div>
         <div class="chart-hint">
-          Toca un compás para verlo en el piano o saltar ahí. En PC, <strong>Shift + clic</strong> define el final de un loop.
+          Clic en un compás para inspeccionar · <strong>Clic derecho</strong> (o <code>⋯</code>) para rearmonizar o añadir notas de ensayo · <strong>Shift + clic</strong> para loop.
         </div>
       </section>
 
@@ -431,6 +442,10 @@
           </label>
           <span id="latency-readout" class="latency-readout">Latencia: —</span>
         </div>
+        <label class="switch-row" title="Usa las 3 teclas más graves de tu piano (A0 = Play/Stop, Bb0 = Reiniciar Solo, B0 = Dinámica)">
+          <input type="checkbox" id="handsfree-midi-toggle" />
+          <span class="muted">Manos libres MIDI (A0–B0)</span>
+        </label>
       </div>
 
       <!-- PRACTICE TOOLS -->
@@ -475,6 +490,17 @@
             <option value="even-8ths">Estilo 2: Modern Jazz</option>
             <option value="funk-jazz">Estilo 2: Jazz-Funk</option>
             <option value="soul-6-8">Estilo 2: Soul (6/8)</option>
+            <option value="jazz-5-4">Estilo 2: Jazz 5/4</option>
+            <option value="jazz-7-8">Estilo 2: Modern 7/8</option>
+          </select>
+        </div>
+
+        <div class="practice-block">
+          <label class="block-label">Trading Fours / Eights</label>
+          <select id="trading-mode" class="full-select" title="Alterna compases tocando tú y solos de batería">
+            <option value="off">Desactivado</option>
+            <option value="4s">Trading 4s (4 tú / 4 batería)</option>
+            <option value="8s">Trading 8s (8 tú / 8 batería)</option>
           </select>
         </div>
 
@@ -607,6 +633,8 @@
               <option value="even-8ths">Modern Jazz (Even 8ths)</option>
               <option value="funk-jazz">Jazz-Funk / Soul Jazz</option>
               <option value="soul-6-8">Soul / Neo-Soul (6/8)</option>
+              <option value="jazz-5-4">Jazz 5/4 (Take Five)</option>
+              <option value="jazz-7-8">Modern Jazz 7/8</option>
             </select>
           </label>
           <label>
@@ -614,7 +642,9 @@
             <select id="ed-timesig">
               <option value="4">4/4</option>
               <option value="3">3/4 (Jazz Waltz)</option>
+              <option value="5">5/4 (Take Five)</option>
               <option value="6">6/8 (Soul / Gospel)</option>
+              <option value="7">7/8 (Modern Jazz)</option>
             </select>
           </label>
         </div>
@@ -655,6 +685,79 @@
     </div>
   </div>
 
-  <script type="module" src="js/app.js?v=3"></script>
+  <!-- MODAL: SHEDDING LAB (12-KEY DRILL GENERATOR) -->
+  <div id="drills-modal" class="modal hidden">
+    <div class="modal-backdrop"></div>
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3>Generador de Ejercicios (12 Tonalidades)</h3>
+        <button class="modal-close" data-close="drills-modal">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="muted">Crea al instante una rutina armónica para practicar improvisación y voicings en todas las tonalidades.</p>
+        <div class="form-grid">
+          <label>
+            Patrón armónico
+            <select id="drill-pattern">
+              <option value="ii-v-i-maj">II-V-I Mayor</option>
+              <option value="ii-v-i-min">iiø-V7alt-i Menor</option>
+              <option value="turnaround">Turnaround I-VI-II-V</option>
+              <option value="backdoor">Backdoor IVm-bVII7-I</option>
+              <option value="coltrane">Coltrane Changes (3ras Mayores)</option>
+              <option value="dominants">Cadena de Dominantes (7alt)</option>
+            </select>
+          </label>
+          <label>
+            Orden de modulación
+            <select id="drill-cycle">
+              <option value="fourths">Ciclo de cuartas (12 tonos)</option>
+              <option value="chromatic">Cromático ascendente (12 tonos)</option>
+              <option value="whole-tone">Por tonos enteros (6 tonos)</option>
+              <option value="major-thirds">Terceras mayores (Coltrane)</option>
+              <option value="random">Aleatorio (12 tonos)</option>
+            </select>
+          </label>
+          <label>
+            Tonalidad inicial
+            <select id="drill-key">
+              <option value="C">C</option><option value="F">F</option><option value="Bb">Bb</option>
+              <option value="Eb">Eb</option><option value="Ab">Ab</option><option value="Db">Db</option>
+              <option value="G">G</option><option value="D">D</option><option value="A">A</option>
+              <option value="E">E</option>
+            </select>
+          </label>
+          <label>
+            Tempo (BPM)
+            <input id="drill-tempo" type="number" min="50" max="240" value="124" />
+          </label>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" data-close="drills-modal">Cancelar</button>
+        <button id="btn-generate-drill" class="btn btn-primary">Generar y Practicar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- FLOATING BAR POPOVER: REHARMONIZE & REHEARSAL CUE -->
+  <div id="bar-popover" class="bar-popover hidden">
+    <div class="popover-head">
+      <strong id="pop-bar-title">Compás 1 · Cm7</strong>
+      <button id="btn-close-popover" class="modal-close">✕</button>
+    </div>
+    <div class="popover-section">
+      <span class="micro-label">Nota / Cue de ensayo</span>
+      <div class="popover-cue-row">
+        <input id="pop-cue-input" type="text" placeholder="Ej. Corte en el 3, Solo bajo, Vamp..." maxlength="28" />
+        <button id="btn-save-cue" class="btn btn-primary btn-sm">Guardar</button>
+      </div>
+    </div>
+    <div class="popover-section">
+      <span class="micro-label">Rearmonizar compás (1 clic)</span>
+      <div id="pop-reharm-list" class="reharm-list"></div>
+    </div>
+  </div>
+
+  <script type="module" src="js/app.js?v=4"></script>
 </body>
 </html>

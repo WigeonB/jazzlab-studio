@@ -173,6 +173,21 @@ export const DEFAULT_SONGS = [
     ],
   },
   {
+    id: 'take-five-5-4',
+    title: 'Take Five Feel (5/4)',
+    composer: 'Jazz 5/4 (3+2) — Forma ABA',
+    key: 'Ebm',
+    style: 'jazz-5-4',
+    tempo: 168,
+    timeSignature: 5,
+    bars: [
+      { section: 'A', chords: ['Ebm7', 'Bbm7'] }, { chords: ['Ebm7', 'Bbm7'] }, { chords: ['Ebm7', 'Bbm7'] }, { chords: ['Ebm7', 'Bbm7'] },
+      { chords: ['Ebm7', 'Bbm7'] }, { chords: ['Ebm7', 'Bbm7'] }, { chords: ['Ebm7', 'Bbm7'] }, { chords: ['Ebm7', 'Bbm7'] },
+      { section: 'B', chords: ['Cbmaj7', 'Abm7'] }, { chords: ['Bbm7', 'Ebm7'] }, { chords: ['Abm7', 'Db7'] }, { chords: ['Gbmaj7'] },
+      { chords: ['Cbmaj7', 'Abm7'] }, { chords: ['Bbm7', 'Ebm7'] }, { chords: ['Abm7', 'Db7'] }, { chords: ['Fm7b5', 'Bb7b9'] },
+    ],
+  },
+  {
     id: 'minor-blues-cm',
     title: 'Minor Jazz Blues en Cm',
     composer: '12-Bar Minor Blues',

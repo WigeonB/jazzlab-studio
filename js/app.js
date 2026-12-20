@@ -2,7 +2,7 @@
 // JazzLab Studio — Main Application Controller
 // ============================================================================
 
-import { DEFAULT_SONGS } from './standards.js';
+import { DEFAULT_SONGS } from './standards.js?v=4';
 import {
   parseChord,
   getGuideTones,
@@ -12,10 +12,12 @@ import {
   analyzeHarmony,
 } from './theory.js';
 import { parseIRealInput } from './ireal.js';
-import { JazzAudioEngine } from './audio.js?v=3';
-import { PianoVisualizer } from './piano.js';
+import { JazzAudioEngine } from './audio.js?v=4';
+import { PianoVisualizer } from './piano.js?v=4';
 import { PracticeRecorder } from './recorder.js';
 import { SoloAnalyzer } from './solo-analyzer.js';
+import { exportSongToMidiBlob } from './midi-export.js?v=4';
+import { generateDrillSong, getReharmSuggestions } from './drills.js?v=4';
 
 const STORAGE_KEY = 'jazzlab_studio_songs_v1';
 
@@ -29,6 +31,9 @@ let showHarmony = true;
 let editingSongId = null;
 let activeView = 'chart'; // 'chart' | 'solo'
 let pcKeysEnabled = false;
+let blindMode = 'off'; // 'off' | 'half' | 'all'
+let handsFreeMidi = false;
+let popoverBarIdx = -1;
 
 // Core engines
 const audio = new JazzAudioEngine();
@@ -52,6 +57,24 @@ const el = {
   songSubtitle: document.getElementById('song-subtitle'),
   chordChart: document.getElementById('chord-chart'),
   silentBanner: document.getElementById('silent-banner'),
+  tradingBanner: document.getElementById('trading-banner'),
+  blindModeSelect: document.getElementById('blind-mode-select'),
+  btnExportMidi: document.getElementById('btn-export-midi'),
+  btnDrills: document.getElementById('btn-drills'),
+  drillsModal: document.getElementById('drills-modal'),
+  drillPattern: document.getElementById('drill-pattern'),
+  drillCycle: document.getElementById('drill-cycle'),
+  drillKey: document.getElementById('drill-key'),
+  drillTempo: document.getElementById('drill-tempo'),
+  btnGenerateDrill: document.getElementById('btn-generate-drill'),
+  tradingMode: document.getElementById('trading-mode'),
+  handsFreeMidiToggle: document.getElementById('handsfree-midi-toggle'),
+  barPopover: document.getElementById('bar-popover'),
+  popBarTitle: document.getElementById('pop-bar-title'),
+  popCueInput: document.getElementById('pop-cue-input'),
+  btnSaveCue: document.getElementById('btn-save-cue'),
+  popReharmList: document.getElementById('pop-reharm-list'),
+  btnClosePopover: document.getElementById('btn-close-popover'),
 
   btnPlay: document.getElementById('btn-play'),
   playIcon: document.getElementById('play-icon'),
@@ -274,7 +297,7 @@ function renderChart(playingBar = -1, playingBeat = -1, isSilent = false) {
   const useFlats = prefersFlats(effectiveKey);
   el.keyBadge.textContent = effectiveKey;
   el.songTitle.textContent = song.title;
-  const tsDenom = (song.timeSignature === 6) ? 8 : 4;
+  const tsDenom = (song.timeSignature === 6 || song.timeSignature === 7) ? 8 : 4;
   el.songSubtitle.textContent = `${song.composer || ''} · ${song.bars.length} compases · ${song.timeSignature || 4}/${tsDenom}` +
     (audio.isPlaying ? ` · Chorus ${audio.chorusCount}` : '');
 
@@ -292,6 +315,9 @@ function renderChart(playingBar = -1, playingBeat = -1, isSilent = false) {
     if (bar.repeatStart) cell.classList.add('repeat-start');
     if (bar.repeatEnd) cell.classList.add('repeat-end');
     if (bar.ending) cell.classList.add('has-ending');
+    if (blindMode === 'all' || (blindMode === 'half' && idx % 2 === 1)) {
+      cell.classList.add('is-blind');
+    }
     if (audio.loopEnabled && idx >= audio.loopStart && idx <= audio.loopEnd) {
       cell.classList.add('in-loop');
     }
@@ -324,9 +350,12 @@ function renderChart(playingBar = -1, playingBeat = -1, isSilent = false) {
     ].filter(Boolean).join(' ');
 
     const rightTags = [
+      `<button type="button" class="bar-more-btn" title="Rearmonizar / Nota de ensayo">⋯</button>`,
       `<span>${idx + 1}</span>`,
       bar.repeatEnd ? `<span class="repeat-tag" title="Fin de repetición">:|</span>` : '',
     ].filter(Boolean).join(' ');
+
+    const cueHtml = bar.cue ? `<div class="bar-cue">${escapeHtml(bar.cue)}</div>` : '';
 
     cell.innerHTML = `
       <div class="bar-top">
@@ -340,8 +369,19 @@ function renderChart(playingBar = -1, playingBeat = -1, isSilent = false) {
           </span>
         `).join('')}
       </div>
+      ${cueHtml}
       <div class="bar-badges">${badgesHtml}</div>
     `;
+
+    cell.querySelector('.bar-more-btn')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      openBarPopover(idx, e.clientX, e.clientY);
+    });
+
+    cell.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      openBarPopover(idx, e.clientX, e.clientY);
+    });
 
     cell.addEventListener('click', (e) => {
       if (e.shiftKey) {
@@ -385,6 +425,28 @@ function inspectBar(barIdx, chordSymbolOverride = null) {
 // ============================================================================
 let soloRafPending = false;
 function handlePlayedNote(midi, velocity = 0.72) {
+  // Hands-free MIDI control on lowest 3 keys of an 88-key piano (A0=21, Bb0=22, B0=23)
+  if (handsFreeMidi && midi >= 21 && midi <= 23) {
+    if (midi === 21) {
+      togglePlay();
+      showToast(audio.isPlaying ? 'MIDI A0: Play' : 'MIDI A0: Stop');
+    } else if (midi === 22) {
+      soloAnalyzer.reset();
+      el.soloLiveDot?.classList.remove('live');
+      renderSoloDashboard();
+      showToast('MIDI Bb0: Solo Lab reiniciado');
+    } else if (midi === 23) {
+      const nextLvl = (audio.manualDynamicLevel % 3) + 1;
+      audio.manualDynamicLevel = nextLvl;
+      audio.currentChorusLevel = nextLvl;
+      audio.dynamicsMode = 'manual';
+      el.dynamicsMode.value = 'manual';
+      el.dynButtons.forEach(b => b.classList.toggle('active', parseInt(b.dataset.lvl, 10) === nextLvl));
+      showToast(`MIDI B0: Dinámica ${nextLvl === 1 ? 'Suave' : nextLvl === 2 ? 'Medio' : 'Intenso'}`);
+    }
+    return;
+  }
+
   // 1. Fire audio FIRST with zero DOM blocking for minimum latency!
   audio.liveNoteOn(midi, velocity);
 
@@ -546,17 +608,65 @@ el.btnThemeToggle?.addEventListener('click', () => {
   showToast(next === 'light' ? 'Tema: Papel Real Book' : 'Tema: Estudio Oscuro');
 });
 
+function encodeSongToHash(song) {
+  const payload = {
+    t: song.title, c: song.composer, k: song.key, s: audio.style,
+    bpm: audio.tempo, ts: song.timeSignature || 4,
+    b: song.bars.map(b => {
+      const o = { c: b.chords };
+      if (b.section) o.s = b.section;
+      if (b.cue) o.q = b.cue;
+      if (b.repeatStart) o.rs = 1;
+      if (b.repeatEnd) o.re = 1;
+      if (b.ending) o.e = b.ending;
+      return o;
+    }),
+  };
+  const json = JSON.stringify(payload);
+  return btoa(unescape(encodeURIComponent(json))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function decodeSongFromHash(hashStr) {
+  try {
+    const b64 = hashStr.replace(/-/g, '+').replace(/_/g, '/');
+    const json = decodeURIComponent(escape(atob(b64)));
+    const p = JSON.parse(json);
+    if (!p || !Array.isArray(p.b) || p.b.length === 0) return null;
+    return {
+      id: `shared-${Date.now()}`,
+      title: p.t || 'Arreglo Compartido',
+      composer: p.c || 'Compartido por enlace',
+      key: p.k || 'C',
+      style: p.s || 'swing',
+      tempo: p.bpm || 130,
+      timeSignature: p.ts || 4,
+      bars: p.b.map(x => {
+        const bar = { chords: x.c || ['Cmaj7'] };
+        if (x.s) bar.section = x.s;
+        if (x.q) bar.cue = x.q;
+        if (x.rs) bar.repeatStart = true;
+        if (x.re) bar.repeatEnd = true;
+        if (x.e) bar.ending = x.e;
+        return bar;
+      }),
+    };
+  } catch { return null; }
+}
+
 el.btnShareApp?.addEventListener('click', async () => {
-  const url = window.location.href;
+  const song = getActiveSong();
+  const base = window.location.origin + window.location.pathname;
+  const url = song ? `${base}#song=${encodeSongToHash(song)}` : window.location.href;
   try {
     if (navigator.share) {
-      await navigator.share({ title: 'JazzLab Studio', text: 'Practica jazz, estándares e improvisación en vivo:', url });
+      await navigator.share({ title: `JazzLab — ${song?.title || 'Estudio'}`, text: 'Abre este arreglo en JazzLab Studio:', url });
       return;
     }
     await navigator.clipboard.writeText(url);
-    showToast('Enlace copiado para compartir');
+    showToast(`Enlace de "${song?.title || 'JazzLab'}" copiado para compartir`);
   } catch {
-    showToast(url);
+    showToast('Enlace listo en la barra de direcciones');
+    window.location.hash = song ? `song=${encodeSongToHash(song)}` : '';
   }
 });
 
@@ -574,7 +684,7 @@ el.mobileNavBtns.forEach(btn => {
 // ============================================================================
 // Audio Engine Callbacks
 // ============================================================================
-audio.onBeat = ({ bar, beat, inCountIn, chorus, maxChoruses, chordSymbol, isSilent, tempo, activeStyle, dynamicLabel }) => {
+audio.onBeat = ({ bar, beat, inCountIn, chorus, maxChoruses, chordSymbol, isSilent, isDrumSolo, tradingStatusText, tempo, activeStyle, dynamicLabel }) => {
   if (parseInt(el.tempoInput.value, 10) !== tempo) {
     el.tempoInput.value = tempo;
   }
@@ -588,6 +698,7 @@ audio.onBeat = ({ bar, beat, inCountIn, chorus, maxChoruses, chordSymbol, isSile
   if (inCountIn) {
     el.statusBadge.textContent = `Count-in (${beat + 1})...`;
     el.silentBanner.classList.add('hidden');
+    el.tradingBanner?.classList.add('hidden');
   } else {
     const chorusStr = maxChoruses > 0 ? `${chorus}/${maxChoruses}` : `${chorus}`;
     const styleNote = audio.altMode !== 'off' ? ` · ${activeStyle}` : '';
@@ -597,6 +708,15 @@ audio.onBeat = ({ bar, beat, inCountIn, chorus, maxChoruses, chordSymbol, isSile
     const curLvl = audio.dynamicsMode === 'manual' ? audio.manualDynamicLevel : (audio.dynamicsMode === 'off' ? 2 : audio.currentChorusLevel);
     el.dynButtons.forEach(b => b.classList.toggle('active', parseInt(b.dataset.lvl, 10) === curLvl));
     el.silentBanner.classList.toggle('hidden', !isSilent);
+    if (el.tradingBanner) {
+      if (tradingStatusText) {
+        el.tradingBanner.textContent = tradingStatusText;
+        el.tradingBanner.classList.toggle('drum-solo', Boolean(isDrumSolo));
+        el.tradingBanner.classList.remove('hidden');
+      } else {
+        el.tradingBanner.classList.add('hidden');
+      }
+    }
     selectedBarIdx = bar;
     activeBeatIdx = beat;
     if (activeView === 'chart') renderChart(bar, beat, isSilent);
@@ -610,6 +730,7 @@ audio.onStop = () => {
   el.playLabel.textContent = 'Play';
   el.statusBadge.textContent = 'Listo';
   el.silentBanner.classList.add('hidden');
+  el.tradingBanner?.classList.add('hidden');
   el.beatDots.querySelectorAll('.beat-dot').forEach(d => d.classList.remove('active', 'countin'));
   renderChart();
 };
@@ -1106,9 +1227,172 @@ function escapeHtml(str) {
 }
 
 // ============================================================================
-// Init
+// Blind Mode, Multitrack MIDI Export, Trading, Shedding Lab, Bar Popover & Hands-Free
+// ============================================================================
+el.blindModeSelect?.addEventListener('change', () => {
+  blindMode = el.blindModeSelect.value;
+  renderChart();
+});
+
+el.tradingMode?.addEventListener('change', () => {
+  audio.tradingMode = el.tradingMode.value;
+});
+
+el.handsFreeMidiToggle?.addEventListener('change', () => {
+  handsFreeMidi = el.handsFreeMidiToggle.checked;
+  if (handsFreeMidi) showToast('Manos libres activo: A0=Play/Stop · Bb0=Reset Solo · B0=Dinámica');
+});
+
+el.btnExportMidi?.addEventListener('click', () => {
+  const song = getActiveSong();
+  if (!song) return;
+  const blob = exportSongToMidiBlob(song, {
+    tempo: audio.tempo,
+    transpose: audio.transpose,
+    style: audio.style,
+    swingRatio: audio.swingRatio,
+    choruses: audio.maxChoruses > 0 ? audio.maxChoruses : 2,
+  });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${(song.title || 'jazzlab').replace(/[^a-z0-9_-]+/gi, '_')}.mid`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  showToast('MIDI multipista descargado (arrástralo a Ableton)');
+});
+
+// Shedding Lab (12-Key Drill Generator)
+el.btnDrills?.addEventListener('click', () => {
+  el.drillsModal?.classList.remove('hidden');
+});
+
+el.btnGenerateDrill?.addEventListener('click', () => {
+  const drill = generateDrillSong({
+    pattern: el.drillPattern.value,
+    cycle: el.drillCycle.value,
+    startKey: el.drillKey.value,
+    tempo: parseInt(el.drillTempo.value, 10) || 124,
+    style: audio.style,
+  });
+  songs.unshift(drill);
+  saveSongs();
+  el.drillsModal?.classList.add('hidden');
+  selectSong(drill.id);
+  showToast(`Ejercicio generado: ${drill.title}`);
+});
+
+// Floating Bar Popover (Reharmonize + Rehearsal Cue)
+function openBarPopover(barIdx, clientX, clientY) {
+  const song = getActiveSong();
+  if (!song || !song.bars[barIdx] || !el.barPopover) return;
+  popoverBarIdx = barIdx;
+  const bar = song.bars[barIdx];
+  const effectiveKey = transposeKeyName(song.key || 'C', audio.transpose);
+  const useFlats = prefersFlats(effectiveKey);
+  const curChord = transposeChordSymbol(bar.chords[0] || '', audio.transpose, useFlats);
+  const nextBar = song.bars[(barIdx + 1) % song.bars.length];
+  const nextChord = transposeChordSymbol(nextBar?.chords?.[0] || '', audio.transpose, useFlats);
+
+  el.popBarTitle.textContent = `Compás ${barIdx + 1} · ${curChord}`;
+  el.popCueInput.value = bar.cue || '';
+
+  const suggestions = getReharmSuggestions(curChord, nextChord, useFlats);
+  let html = suggestions.map((s, i) => `
+    <button type="button" class="reharm-opt" data-reharm-idx="${i}">
+      <div class="reharm-opt-top">
+        <strong>${escapeHtml(s.label)}</strong>
+        <span class="reharm-opt-chords">${escapeHtml(s.chords.join('  '))}</span>
+      </div>
+      <small>${escapeHtml(s.desc)}</small>
+    </button>
+  `).join('');
+
+  if (bar.origChords) {
+    html += `
+      <button type="button" class="reharm-opt" data-reharm-restore="1">
+        <div class="reharm-opt-top">
+          <strong>Restaurar original</strong>
+          <span class="reharm-opt-chords">${escapeHtml(bar.origChords.join('  '))}</span>
+        </div>
+      </button>
+    `;
+  }
+  el.popReharmList.innerHTML = html || '<span class="muted">Sin sugerencias para este acorde.</span>';
+
+  el.popReharmList.querySelectorAll('[data-reharm-idx]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const sug = suggestions[parseInt(btn.dataset.reharmIdx, 10)];
+      if (!sug) return;
+      if (!bar.origChords) bar.origChords = [...bar.chords];
+      // Store untransposed relative to song key if transposed
+      bar.chords = sug.chords.map(c => transposeChordSymbol(c, -audio.transpose, prefersFlats(song.key || 'C')));
+      saveSongs();
+      renderChart();
+      inspectBar(barIdx);
+      closeBarPopover();
+      showToast(`Compás ${barIdx + 1}: ${sug.label}`);
+    });
+  });
+
+  el.popReharmList.querySelector('[data-reharm-restore]')?.addEventListener('click', () => {
+    if (bar.origChords) {
+      bar.chords = [...bar.origChords];
+      delete bar.origChords;
+      saveSongs();
+      renderChart();
+      inspectBar(barIdx);
+      closeBarPopover();
+      showToast(`Compás ${barIdx + 1} restaurado`);
+    }
+  });
+
+  el.barPopover.classList.remove('hidden');
+  const pw = el.barPopover.offsetWidth || 300;
+  const ph = el.barPopover.offsetHeight || 280;
+  const x = Math.min(window.innerWidth - pw - 12, Math.max(12, clientX));
+  const y = Math.min(window.innerHeight - ph - 12, Math.max(12, clientY));
+  el.barPopover.style.left = `${x}px`;
+  el.barPopover.style.top = `${y}px`;
+}
+
+function closeBarPopover() {
+  el.barPopover?.classList.add('hidden');
+  popoverBarIdx = -1;
+}
+
+el.btnClosePopover?.addEventListener('click', closeBarPopover);
+el.btnSaveCue?.addEventListener('click', () => {
+  const song = getActiveSong();
+  if (!song || popoverBarIdx < 0 || !song.bars[popoverBarIdx]) return;
+  const val = el.popCueInput.value.trim();
+  if (val) song.bars[popoverBarIdx].cue = val;
+  else delete song.bars[popoverBarIdx].cue;
+  saveSongs();
+  renderChart();
+  closeBarPopover();
+});
+
+document.addEventListener('click', (e) => {
+  if (popoverBarIdx >= 0 && el.barPopover && !el.barPopover.contains(e.target) && !e.target.closest('.bar-more-btn')) {
+    closeBarPopover();
+  }
+});
+
+// ============================================================================
+// Init (including URL #song=... shared arrangement loader!)
 // ============================================================================
 piano.initMidi(el.midiStatus, el.sustainStatus);
-if (songs.length > 0) {
+if (window.location.hash.startsWith('#song=')) {
+  const shared = decodeSongFromHash(window.location.hash.slice(6));
+  if (shared) {
+    songs.unshift(shared);
+    saveSongs();
+    selectSong(shared.id);
+    showToast(`Arreglo compartido cargado: ${shared.title}`);
+  } else if (songs.length > 0) {
+    selectSong(songs[0].id);
+  }
+} else if (songs.length > 0) {
   selectSong(songs[0].id);
 }
