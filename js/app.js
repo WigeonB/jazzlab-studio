@@ -12,7 +12,7 @@ import {
   analyzeHarmony,
 } from './theory.js';
 import { parseIRealInput } from './ireal.js';
-import { JazzAudioEngine } from './audio.js?v=4';
+import { JazzAudioEngine } from './audio.js?v=5';
 import { PianoVisualizer } from './piano.js?v=4';
 import { PracticeRecorder } from './recorder.js';
 import { SoloAnalyzer } from './solo-analyzer.js';
@@ -776,7 +776,17 @@ audio.onSoundStatus = (text, isReady) => {
   if (!el.soundStatus) return;
   el.soundStatus.textContent = text;
   el.soundStatus.classList.toggle('midi-connected', isReady);
+  el.soundStatus.style.cursor = isReady ? 'default' : 'pointer';
+  el.soundStatus.title = isReady ? 'Instrumentos HD cargados' : 'Haz clic para reintentar la carga de muestras HD';
 };
+
+if (el.soundStatus) {
+  el.soundStatus.addEventListener('click', () => {
+    if (!audio.samplesLoaded && !audio.samplesLoading) {
+      audio.loadRealInstruments();
+    }
+  });
+}
 
 el.pianoSoundSelect.addEventListener('change', () => {
   audio.loadRealInstruments({ piano: el.pianoSoundSelect.value });

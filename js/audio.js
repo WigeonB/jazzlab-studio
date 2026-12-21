@@ -357,7 +357,24 @@ export class JazzAudioEngine {
 
     try {
       if (!this.smplrModule) {
-        this.smplrModule = await import('https://esm.sh/smplr@0.15.1');
+        const smplrCdns = [
+          'https://cdn.jsdelivr.net/npm/smplr@0.15.1/+esm',
+          'https://esm.sh/smplr@0.15.1',
+          'https://unpkg.com/smplr@0.15.1/dist/index.mjs',
+        ];
+        let lastErr = null;
+        for (const url of smplrCdns) {
+          try {
+            this.smplrModule = await import(url);
+            if (this.smplrModule?.SplendidGrandPiano) break;
+          } catch (e) {
+            lastErr = e;
+            console.warn(`CDN smplr falló (${url}):`, e);
+          }
+        }
+        if (!this.smplrModule) {
+          throw lastErr || new Error('No se pudo cargar smplr desde ningún CDN');
+        }
       }
       const { SplendidGrandPiano, ElectricPiano, Smolken, Soundfont } = this.smplrModule;
 
@@ -395,13 +412,25 @@ export class JazzAudioEngine {
             await org.load;
             this.pianoSampler = org;
           } else {
-            const gp = new SplendidGrandPiano(this.ctx, {
-              destination: this.pianoGain,
-              volume: 108,
-              decayTime: 0.14,
-            });
-            await gp.load;
-            this.pianoSampler = gp;
+            try {
+              const gp = new SplendidGrandPiano(this.ctx, {
+                destination: this.pianoGain,
+                volume: 108,
+                decayTime: 0.14,
+              });
+              await gp.load;
+              this.pianoSampler = gp;
+            } catch (e) {
+              console.warn('SplendidGrandPiano fallback to Soundfont acoustic_grand_piano:', e);
+              const gp = new Soundfont(this.ctx, {
+                instrument: 'acoustic_grand_piano',
+                kit: 'MusyngKite',
+                destination: this.pianoGain,
+                volume: 110,
+              });
+              await gp.load;
+              this.pianoSampler = gp;
+            }
           }
         })());
       }
@@ -455,12 +484,33 @@ export class JazzAudioEngine {
         tasks.push(this.loadAcousticDrumKit());
       }
 
-      await Promise.all(tasks);
-      this.samplesLoaded = true;
-      this.notifySoundStatus('Audio HD: Banda Completa Real ✓', true);
+      const results = await Promise.allSettled(tasks);
+      const anyFailed = results.some((r) => r.status === 'rejected');
+      results.forEach((r) => {
+        if (r.status === 'rejected') console.warn('Muestra HD falló:', r.reason);
+      });
+
+      const allReady = !!(this.pianoSampler && this.bassSampler && this.guitarSampler && this.drumsLoaded);
+      const someReady = !!(this.pianoSampler || this.bassSampler || this.drumsLoaded);
+      this.samplesLoaded = allReady;
+
+      if (allReady) {
+        this.notifySoundStatus('Audio HD: Banda Completa Real ✓', true);
+      } else if (someReady) {
+        this.notifySoundStatus('Audio HD parcial — clic para reintentar', false);
+        if (!opts._retried) {
+          setTimeout(() => this.loadRealInstruments({ _retried: true }), 2200);
+        }
+      } else {
+        this.notifySoundStatus('Sin conexión HD — clic para reintentar', false);
+      }
     } catch (err) {
       console.warn('Error cargando muestras HD:', err);
-      this.notifySoundStatus('Modo parcial / Offline', false);
+      // Still try to load acoustic drums from jsDelivr even if smplr failed
+      if (!this.drumsLoaded) {
+        await this.loadAcousticDrumKit().catch(() => {});
+      }
+      this.notifySoundStatus('Sin conexión HD — clic para reintentar', false);
     } finally {
       this.samplesLoading = false;
     }
@@ -1924,7 +1974,7 @@ export class JazzAudioEngine {
   // ==========================================================================
 
   triggerBass(time, midi, duration, velocity = 0.85) {
-    if (this.bassSampler && this.samplesLoaded) {
+    if (this.bassSampler) {
       this.bassSampler.start({
         note: midi,
         time,
@@ -1942,7 +1992,7 @@ export class JazzAudioEngine {
       const fingerSpread = arpeggiate ? (i * 0.024 + Math.random() * 0.005) : (i * 0.007 + Math.random() * 0.004);
       const isTopVoice = i === midiNotes.length - 1;
       const voiceVel = velocity * (isTopVoice ? 1.08 : 0.94 + Math.random() * 0.08);
-      if (this.pianoSampler && this.samplesLoaded) {
+      if (this.pianoSampler) {
         this.pianoSampler.start({
           note: midi,
           time: time + fingerSpread,
@@ -1958,7 +2008,7 @@ export class JazzAudioEngine {
   triggerGuitarChord(time, midiNotes, duration, velocity = 0.7, strum = true) {
     midiNotes.forEach((midi, i) => {
       const offset = strum ? (i * 0.012 + Math.random() * 0.003) : (i * 0.004);
-      if (this.guitarSampler && this.samplesLoaded) {
+      if (this.guitarSampler) {
         this.guitarSampler.start({
           note: midi,
           time: time + offset,
@@ -1987,7 +2037,7 @@ export class JazzAudioEngine {
     this.heldNotes.add(midi);
     this.sustainedNotes.delete(midi);
 
-    if (this.pianoSampler && this.samplesLoaded) {
+    if (this.pianoSampler) {
       // Omit fixed duration and use unique live stopId so Note-Off / Sustain Pedal controls release 100%!
       const stopId = `live-${midi}`;
       const stopFn = this.pianoSampler.start({
