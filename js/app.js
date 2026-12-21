@@ -12,12 +12,13 @@ import {
   analyzeHarmony,
 } from './theory.js';
 import { parseIRealInput } from './ireal.js';
-import { JazzAudioEngine } from './audio.js?v=6';
+import { JazzAudioEngine } from './audio.js?v=7';
 import { PianoVisualizer } from './piano.js?v=4';
 import { PracticeRecorder } from './recorder.js';
 import { SoloAnalyzer } from './solo-analyzer.js';
 import { exportSongToMidiBlob } from './midi-export.js?v=4';
 import { generateDrillSong, getReharmSuggestions } from './drills.js?v=4';
+import { AsyncJamManager } from './async-jam.js?v=7';
 
 const STORAGE_KEY = 'jazzlab_studio_songs_v1';
 
@@ -39,12 +40,16 @@ let popoverBarIdx = -1;
 const audio = new JazzAudioEngine();
 const recorder = new PracticeRecorder();
 const soloAnalyzer = new SoloAnalyzer();
+const asyncJam = new AsyncJamManager();
 const piano = new PianoVisualizer(
   document.getElementById('piano-container'),
   document.getElementById('theory-info'),
   {
     onNoteOn: (midi, vel) => handlePlayedNote(midi, vel),
-    onNoteOff: (midi) => audio.liveNoteOff(midi),
+    onNoteOff: (midi) => {
+      audio.liveNoteOff(midi);
+      if (asyncJam.isRecording) asyncJam.recordNoteOff(midi, audio.getTransportPosition());
+    },
     onSustain: (down) => audio.setSustainPedal(down),
   }
 );
@@ -68,6 +73,22 @@ const el = {
   drillTempo: document.getElementById('drill-tempo'),
   btnGenerateDrill: document.getElementById('btn-generate-drill'),
   tradingMode: document.getElementById('trading-mode'),
+  tradingQuickSelect: document.getElementById('trading-quick-select'),
+  btnOpenJam: document.getElementById('btn-open-jam'),
+  jamCountBadge: document.getElementById('jam-count-badge'),
+  jamPanel: document.getElementById('jam-panel'),
+  btnCloseJam: document.getElementById('btn-close-jam'),
+  jamModeSelect: document.getElementById('jam-mode-select'),
+  btnJamShare: document.getElementById('btn-jam-share'),
+  btnJamExport: document.getElementById('btn-jam-export'),
+  btnJamImport: document.getElementById('btn-jam-import'),
+  jamFileInput: document.getElementById('jam-file-input'),
+  jamAuthorInput: document.getElementById('jam-author-input'),
+  jamInstSelect: document.getElementById('jam-inst-select'),
+  jamTurnSelect: document.getElementById('jam-turn-select'),
+  btnJamRec: document.getElementById('btn-jam-rec'),
+  jamRecStatus: document.getElementById('jam-rec-status'),
+  jamTakesList: document.getElementById('jam-takes-list'),
   handsFreeMidiToggle: document.getElementById('handsfree-midi-toggle'),
   barPopover: document.getElementById('bar-popover'),
   popBarTitle: document.getElementById('pop-bar-title'),
@@ -449,6 +470,9 @@ function handlePlayedNote(midi, velocity = 0.72) {
 
   // 1. Fire audio FIRST with zero DOM blocking for minimum latency!
   audio.liveNoteOn(midi, velocity);
+  if (asyncJam.isRecording) {
+    asyncJam.recordNoteOn(midi, velocity, audio.getTransportPosition());
+  }
 
   // 2. Analyze note in memory
   const song = getActiveSong();
@@ -725,6 +749,10 @@ audio.onBeat = ({ bar, beat, inCountIn, chorus, maxChoruses, chordSymbol, isSile
 };
 
 audio.onStop = () => {
+  if (asyncJam.isRecording) {
+    const saved = asyncJam.stopRecording(true);
+    if (saved) showToast(`Toma guardada: ${saved.author} (${saved.notes.length} notas)`);
+  }
   el.btnPlay.classList.remove('playing');
   el.playIcon.textContent = '▶';
   el.playLabel.textContent = 'Play';
@@ -1248,8 +1276,207 @@ el.blindModeSelect?.addEventListener('change', () => {
   renderChart();
 });
 
-el.tradingMode?.addEventListener('change', () => {
-  audio.tradingMode = el.tradingMode.value;
+function setTradingMode(val) {
+  audio.tradingMode = val;
+  if (el.tradingMode) el.tradingMode.value = val;
+  if (el.tradingQuickSelect) el.tradingQuickSelect.value = val;
+  if (val === 'off') el.tradingBanner?.classList.add('hidden');
+  else showToast(`Trading ${val === '4s' ? 'Fours (4+4)' : 'Eights (8+8)'} activado`);
+}
+
+el.tradingMode?.addEventListener('change', () => setTradingMode(el.tradingMode.value));
+el.tradingQuickSelect?.addEventListener('change', () => setTradingMode(el.tradingQuickSelect.value));
+
+// ============================================================================
+// Async Remote Jam UI & Synced Playback
+// ============================================================================
+audio.onScheduleBeat = (info) => {
+  asyncJam.scheduleBeat(info, audio, (midi, isOn) => {
+    const keyEl = piano.keyElements?.get(midi);
+    if (keyEl) keyEl.classList.toggle('is-midi', isOn);
+  });
+};
+
+function updateJamTurnOptions() {
+  if (!el.jamTurnSelect) return;
+  const sug = asyncJam.getNextSuggestedTurn();
+  if (asyncJam.mode === 'chorus') {
+    const maxCh = Math.max(4, sug.chorus + 1);
+    el.jamTurnSelect.innerHTML = Array.from({ length: maxCh }, (_, i) =>
+      `<option value="${i + 1}">Chorus ${i + 1}</option>`
+    ).join('');
+    el.jamTurnSelect.value = String(sug.chorus);
+  } else {
+    const span = asyncJam.mode === 'trade4' ? 4 : 8;
+    el.jamTurnSelect.innerHTML = `
+      <option value="A">Bloque A (compases 1–${span})</option>
+      <option value="B">Bloque B (compases ${span + 1}–${span * 2})</option>
+    `;
+    el.jamTurnSelect.value = sug.slot;
+  }
+}
+
+function renderJamPanel() {
+  if (el.jamCountBadge) {
+    el.jamCountBadge.textContent = String(asyncJam.takes.length);
+    el.jamCountBadge.classList.toggle('hidden', asyncJam.takes.length === 0);
+  }
+  if (el.jamModeSelect) el.jamModeSelect.value = asyncJam.mode;
+  if (el.btnJamRec) {
+    el.btnJamRec.classList.toggle('recording', asyncJam.isRecording);
+    el.btnJamRec.textContent = asyncJam.isRecording ? '■ Detener y guardar toma' : '● Grabar mi turno';
+  }
+  if (el.jamRecStatus) {
+    if (asyncJam.isRecording && asyncJam.activeRec) {
+      const turnTxt = asyncJam.mode === 'chorus'
+        ? `Chorus ${asyncJam.activeRec.chorus}`
+        : `Bloque ${asyncJam.activeRec.slot}`;
+      el.jamRecStatus.textContent = `Grabando a ${asyncJam.activeRec.author} (${turnTxt})...`;
+    } else {
+      el.jamRecStatus.textContent = asyncJam.takes.length
+        ? `${asyncJam.takes.length} toma(s) sincronizadas · Pulsa Play para escuchar el Jam`
+        : 'Conecta MIDI o usa el piano en pantalla';
+    }
+  }
+  if (!el.jamTakesList) return;
+  if (!asyncJam.takes.length) {
+    el.jamTakesList.innerHTML = '<div class="jam-empty muted">Aún no hay tomas grabadas. Pulsa «Grabar mi turno», improvisa sobre el backing track y comparte el enlace con otro músico.</div>';
+    return;
+  }
+  const instLabels = { piano: 'Piano', guitar: 'Guitarra', bass: 'Bajo' };
+  el.jamTakesList.innerHTML = asyncJam.takes.map(t => {
+    const turnLabel = t.slot === 'all' ? `Chorus ${t.chorus}` : `Bloque ${t.slot}`;
+    return `
+      <div class="jam-take-chip ${t.muted ? 'is-muted' : ''}">
+        <span class="jam-take-dot" style="background:${t.color}"></span>
+        <div class="jam-take-meta">
+          <strong>${escapeHtml(t.author)}</strong>
+          <span>${instLabels[t.instrument] || t.instrument} · ${turnLabel} · ${t.notes.length} notas</span>
+        </div>
+        <button type="button" class="jam-take-btn" data-jam-mute="${t.id}" title="${t.muted ? 'Activar' : 'Silenciar'}">${t.muted ? 'Mute' : 'On'}</button>
+        <button type="button" class="jam-take-btn" data-jam-del="${t.id}" title="Eliminar toma">✕</button>
+      </div>
+    `;
+  }).join('');
+
+  el.jamTakesList.querySelectorAll('[data-jam-mute]').forEach(btn => {
+    btn.addEventListener('click', () => asyncJam.toggleMute(btn.dataset.jamMute));
+  });
+  el.jamTakesList.querySelectorAll('[data-jam-del]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      asyncJam.deleteTake(btn.dataset.jamDel);
+      updateJamTurnOptions();
+    });
+  });
+}
+
+asyncJam.onChange = () => renderJamPanel();
+
+el.btnOpenJam?.addEventListener('click', () => {
+  el.jamPanel?.classList.toggle('hidden');
+  updateJamTurnOptions();
+  renderJamPanel();
+});
+el.btnCloseJam?.addEventListener('click', () => el.jamPanel?.classList.add('hidden'));
+
+el.jamModeSelect?.addEventListener('change', () => {
+  asyncJam.setMode(el.jamModeSelect.value);
+  updateJamTurnOptions();
+});
+
+el.btnJamRec?.addEventListener('click', () => {
+  if (asyncJam.isRecording) {
+    const saved = asyncJam.stopRecording(true);
+    if (audio.isPlaying) audio.stop(false);
+    updateJamTurnOptions();
+    if (saved) showToast(`Toma guardada: ${saved.author} (${saved.notes.length} notas)`);
+    else showToast('No se grabaron notas en esta toma');
+    return;
+  }
+  const author = (el.jamAuthorInput?.value || '').trim() || `Músico ${asyncJam.takes.length + 1}`;
+  const instrument = el.jamInstSelect?.value || 'piano';
+  const turnVal = el.jamTurnSelect?.value || '1';
+  const isChorus = asyncJam.mode === 'chorus';
+  asyncJam.startRecording({
+    author,
+    instrument,
+    chorus: isChorus ? parseInt(turnVal, 10) || 1 : 0,
+    slot: isChorus ? 'all' : turnVal,
+  });
+  // Auto-start playback so recording is synced to the backing track!
+  if (!audio.isPlaying) {
+    audio.start();
+    el.btnPlay.classList.add('playing');
+    el.playIcon.textContent = '■';
+    el.playLabel.textContent = 'Stop';
+  }
+});
+
+el.btnJamShare?.addEventListener('click', async () => {
+  const song = getActiveSong();
+  if (!song) return;
+  if (!asyncJam.takes.length) {
+    showToast('Graba al menos una toma antes de compartir el enlace de Jam');
+    return;
+  }
+  const hash = asyncJam.encodeToHash(song, {
+    style: audio.style,
+    tempo: audio.tempo,
+    transpose: audio.transpose,
+  });
+  const url = `${window.location.origin}${window.location.pathname}${hash}`;
+  if (url.length > 14000) {
+    showToast('Sesión muy larga para enlace URL — usa «Guardar» (.jazzjam) para compartirla');
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(url);
+    showToast(`Enlace de Jam copiado (${asyncJam.takes.length} toma(s)) — pégalo en WhatsApp o Discord`);
+  } catch {
+    window.location.hash = hash;
+    showToast('Enlace de Jam listo en la barra de direcciones');
+  }
+});
+
+el.btnJamExport?.addEventListener('click', () => {
+  const song = getActiveSong();
+  if (!song) return;
+  const blob = asyncJam.exportJsonBlob(song, {
+    style: audio.style,
+    tempo: audio.tempo,
+    transpose: audio.transpose,
+  });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${song.title.replace(/[^a-z0-9]/gi, '_')}.jazzjam`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+  showToast('Sesión .jazzjam descargada');
+});
+
+el.btnJamImport?.addEventListener('click', () => el.jamFileInput?.click());
+el.jamFileInput?.addEventListener('change', async (e) => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  try {
+    const data = JSON.parse(await file.text());
+    if (!data?.song?.bars) throw new Error('Formato inválido');
+    const imported = { ...data.song, id: 'jam-' + Date.now().toString(36) };
+    songs.unshift(imported);
+    saveSongs();
+    selectSong(imported.id);
+    if (data.meta?.tempo) { audio.tempo = data.meta.tempo; el.tempoInput.value = data.meta.tempo; }
+    if (data.meta?.style) { audio.style = data.meta.style; el.styleSelect.value = data.meta.style; }
+    if (typeof data.meta?.transpose === 'number') { audio.transpose = data.meta.transpose; renderChart(); }
+    asyncJam.loadTakes(data.mode || 'chorus', data.takes || []);
+    el.jamPanel?.classList.remove('hidden');
+    updateJamTurnOptions();
+    showToast(`Jam cargado: ${imported.title} (${asyncJam.takes.length} tomas)`);
+  } catch {
+    showToast('No se pudo leer el archivo .jazzjam');
+  }
+  e.target.value = '';
 });
 
 el.handsFreeMidiToggle?.addEventListener('change', () => {
@@ -1397,7 +1624,25 @@ document.addEventListener('click', (e) => {
 // Init (including URL #song=... shared arrangement loader!)
 // ============================================================================
 piano.initMidi(el.midiStatus, el.sustainStatus);
-if (window.location.hash.startsWith('#song=')) {
+if (window.location.hash.startsWith('#jam=')) {
+  try {
+    const jamData = AsyncJamManager.decodeFromHash(window.location.hash);
+    if (jamData?.song) {
+      songs.unshift(jamData.song);
+      saveSongs();
+      selectSong(jamData.song.id);
+      if (jamData.meta?.transpose) { audio.transpose = jamData.meta.transpose; renderChart(); }
+      asyncJam.loadTakes(jamData.mode, jamData.takes);
+      el.jamPanel?.classList.remove('hidden');
+      updateJamTurnOptions();
+      showToast(`Jam Remoto cargado: ${jamData.song.title} (${jamData.takes.length} toma(s))`);
+    } else if (songs.length > 0) {
+      selectSong(songs[0].id);
+    }
+  } catch {
+    if (songs.length > 0) selectSong(songs[0].id);
+  }
+} else if (window.location.hash.startsWith('#song=')) {
   const shared = decodeSongFromHash(window.location.hash.slice(6));
   if (shared) {
     songs.unshift(shared);

@@ -128,6 +128,8 @@ export class JazzAudioEngine {
     this.silentMode = 'off';
     this.silentBarCounter = 0;
     this.currentBarSilent = false;
+    this.totalScheduledBeats = 0;
+    this.lastBeatSnap = null;
 
     // Trading Fours / Eights mode ('off' | '4s' | '8s')
     this.tradingMode = 'off';
@@ -166,6 +168,9 @@ export class JazzAudioEngine {
 
     this.onBeat = null;
     this.onStop = null;
+    this.onScheduleBeat = null;
+    this.lastBeatSnap = null;
+    this.totalScheduledBeats = 0;
   }
 
   getLatencyHintValue() {
@@ -750,6 +755,8 @@ export class JazzAudioEngine {
     this.currentChorusLevel = this.resolveInitialChorusLevel();
     this.silentBarCounter = 0;
     this.currentBarSilent = false;
+    this.totalScheduledBeats = 0;
+    this.lastBeatSnap = null;
     this.lastVoicingCenter = 57;
     this.lastGuitarCenter = 56;
     this.lastSectionName = null;
@@ -1042,8 +1049,14 @@ export class JazzAudioEngine {
     const mctx = this.getMusicalContext(this.currentBar);
 
     if (this.currentBeat === 0) {
+      const wasDrumSolo = this.currentBarDrumSolo;
       this.evaluateSilentBar();
       this.rollBarPlan(mctx);
+      // Crash + kick resolution when drummer hands the solo back to you in Trading 4s / 8s!
+      if (wasDrumSolo && !this.currentBarDrumSolo && !this.currentBarSilent && !this.mutes.drums) {
+        this.playCrash(time, 0.36 * mctx.energy);
+        this.playKick(time, 0.44 * mctx.energy);
+      }
       // Crash/splash accent on bar 1 of a new chorus ONLY when lifting into Medium/Intense (not when dropping to Soft!)
       if (
         !this.currentBarSilent &&
@@ -1056,6 +1069,25 @@ export class JazzAudioEngine {
         this.playCrash(time, 0.32 * mctx.energy);
       }
       this.lastSectionName = mctx.section;
+    }
+
+    // Track exact beat snapshot for sample-accurate Async Jam MIDI recording & playback
+    this.lastBeatSnap = {
+      time,
+      beatDur,
+      timeSig,
+      bar: this.currentBar,
+      beat: this.currentBeat,
+      chorus: this.chorusCount,
+      absBar: this.silentBarCounter,
+      absBeat: this.totalScheduledBeats,
+      inCountIn: false,
+      inIntro: this.inIntro,
+    };
+    this.totalScheduledBeats++;
+
+    if (this.onScheduleBeat && !this.inIntro) {
+      this.onScheduleBeat(this.lastBeatSnap);
     }
 
     const chordInfo = this.getChordAt(this.currentBar, this.currentBeat);
@@ -1936,43 +1968,93 @@ export class JazzAudioEngine {
     if (this.mutes.drums) return;
     const e = Math.max(0.95, mctx.energy);
     const swingOff = beatDur * this.swingRatio;
+    const span = this.tradingMode === '8s' ? 8 : 4;
+    const barInSolo = (this.silentBarCounter % span) + 1; // 1..4 or 1..8
+    const isFinalBar = barInSolo === span;
 
-    // Keep subtle hi-hat foot chick on 2 & 4 so the pianist always feels the form clearly!
+    // Keep crisp hi-hat foot chick on 2 & 4 so the soloist never loses the form!
     if (beat === 1 || beat === 3) {
-      this.playHiHat(time, 0.34 * e);
+      this.playHiHat(time, 0.36 * e);
     }
 
-    // Conversational melodic drum solo phrases (snare, tom, kick, ride accents)
+    // Conversational melodic drum solo phrases (builds intensity on the final bar before handing back!)
     const r = Math.random();
     if (beat === 0) {
-      if (r < 0.5) {
-        this.playSnare(time, 0.48 * e);
-        this.playTom(time + swingOff, 0.44 * e);
+      if (isFinalBar) {
+        this.playSnare(time, 0.52 * e);
+        this.playKick(time, 0.50 * e);
+        this.playTom(time + swingOff, 0.48 * e);
+      } else if (r < 0.5) {
+        this.playSnare(time, 0.46 * e);
+        this.playTom(time + swingOff, 0.42 * e);
       } else {
-        this.playKick(time, 0.52 * e);
-        this.playSnare(time + swingOff, 0.42 * e);
+        this.playKick(time, 0.50 * e);
+        this.playSnare(time + swingOff, 0.40 * e);
       }
     } else if (beat === 1) {
-      if (r < 0.6) {
-        this.playSnare(time, 0.40 * e);
-        this.playSnare(time + swingOff, 0.46 * e);
+      if (isFinalBar || r < 0.6) {
+        this.playSnare(time, 0.42 * e);
+        this.playSnare(time + swingOff, 0.48 * e);
       } else {
-        this.playTom(time + swingOff, 0.46 * e);
+        this.playTom(time + swingOff, 0.44 * e);
       }
     } else if (beat === 2) {
-      if (r < 0.55) {
-        this.playTom(time, 0.48 * e);
-        this.playKick(time + swingOff, 0.46 * e);
+      if (isFinalBar) {
+        this.playTom(time, 0.52 * e);
+        this.playSnare(time + beatDur * 0.33, 0.48 * e);
+        this.playTom(time + beatDur * 0.66, 0.52 * e);
+      } else if (r < 0.55) {
+        this.playTom(time, 0.46 * e);
+        this.playKick(time + swingOff, 0.44 * e);
       } else {
         this.playRide(time, 0.44 * e);
-        this.playSnare(time + swingOff, 0.48 * e);
+        this.playSnare(time + swingOff, 0.46 * e);
       }
     } else {
-      // Beat 4 (or last beat): triplet turnaround pickup!
-      this.playSnare(time, 0.44 * e);
-      this.playTom(time + beatDur * 0.33, 0.46 * e);
-      this.playSnare(time + beatDur * 0.66, 0.54 * e);
-      this.playKick(time + beatDur * 0.66, 0.46 * e);
+      // Beat 4 (or last beat): triplet turnaround pickup (extra fiery on the last bar!)
+      this.playSnare(time, (isFinalBar ? 0.52 : 0.42) * e);
+      this.playTom(time + beatDur * 0.33, (isFinalBar ? 0.52 : 0.44) * e);
+      this.playSnare(time + beatDur * 0.66, (isFinalBar ? 0.60 : 0.50) * e);
+      this.playKick(time + beatDur * 0.66, (isFinalBar ? 0.56 : 0.44) * e);
+    }
+  }
+
+  /**
+   * Returns current sample-accurate transport position for Async Remote Jam recording
+   */
+  getTransportPosition() {
+    if (!this.isPlaying || !this.lastBeatSnap || !this.ctx) return null;
+    const s = this.lastBeatSnap;
+    const elapsed = this.ctx.currentTime - s.time;
+    const subBeat = Math.max(0, Math.min(0.98, elapsed / s.beatDur));
+    return {
+      ...s,
+      subBeat,
+      absBeat: s.absBeat + subBeat,
+    };
+  }
+
+  /**
+   * Plays a recorded remote musician's MIDI note synced to Web Audio time
+   */
+  playJamNote(instrument, time, midi, duration, velocity = 0.78) {
+    this.ensureContext();
+    const vel = Math.round(Math.min(127, Math.max(22, velocity * 112)));
+    const dur = Math.max(0.14, duration);
+    if (instrument === 'bass' && this.bassSampler) {
+      this.bassSampler.start({ note: midi, time, duration: dur, velocity: vel });
+    } else if (instrument === 'guitar' && this.guitarSampler) {
+      this.guitarSampler.start({ note: midi, time, duration: dur, velocity: vel });
+    } else if (this.pianoSampler) {
+      this.pianoSampler.start({
+        note: midi,
+        time,
+        duration: dur,
+        velocity: vel,
+        destination: this.livePianoGain || this.masterGain,
+      });
+    } else {
+      this.playSynthPianoNote(time, midi, dur, velocity * 0.55, this.livePianoGain || this.masterGain);
     }
   }
 

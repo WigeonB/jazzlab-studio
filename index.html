@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/styles.css?v=4" />
+  <link rel="stylesheet" href="css/styles.css?v=7" />
 </head>
 <body>
   <div class="app-shell" data-mobile-tab="chart">
@@ -177,6 +177,14 @@
             <option value="half">Ocultar 50%</option>
             <option value="all">Modo Ciego</option>
           </select>
+          <select id="trading-quick-select" class="toolbar-select" title="Trading Fours / Eights con la batería">
+            <option value="off">Trading: Off</option>
+            <option value="4s">Trading 4s</option>
+            <option value="8s">Trading 8s</option>
+          </select>
+          <button id="btn-open-jam" class="btn btn-secondary btn-sm" title="Graba tu turno MIDI y compártelo por enlace para hacer un Jam remoto asíncrono">
+            Jam Remoto <span id="jam-count-badge" class="jam-badge hidden">0</span>
+          </button>
           <button id="btn-export-midi" class="btn btn-secondary btn-sm" title="Descargar acompañamiento multipista (.mid) para Ableton / DAW">Exportar .mid</button>
           <button id="btn-edit-song" class="btn btn-secondary btn-sm">Editar</button>
           <button id="btn-delete-song" class="btn btn-ghost btn-sm" title="Eliminar tema">✕</button>
@@ -189,6 +197,50 @@
           Compás mudo — mantén el pulso interno
         </div>
         <div id="trading-banner" class="trading-banner hidden"></div>
+
+        <!-- ASYNC REMOTE JAM STUDIO STRIP (collapsible, keeps chart visible while recording!) -->
+        <div id="jam-panel" class="jam-panel hidden">
+          <div class="jam-panel-head">
+            <div class="jam-title-wrap">
+              <strong>Jam Remoto Asíncrono</strong>
+              <span class="muted">Graba tu turno MIDI, comparte el enlace y suma músicos sin latencia</span>
+            </div>
+            <div class="jam-head-actions">
+              <select id="jam-mode-select" class="compact-select" title="Formato de turnos">
+                <option value="chorus">Turnos por Chorus</option>
+                <option value="trade4">Trading 4s Asíncrono</option>
+                <option value="trade8">Trading 8s Asíncrono</option>
+              </select>
+              <button id="btn-jam-share" class="btn btn-primary btn-sm" title="Copiar enlace de Jam con todas las tomas grabadas">Copiar enlace Jam</button>
+              <button id="btn-jam-export" class="btn btn-secondary btn-sm" title="Descargar sesión (.jazzjam)">Guardar</button>
+              <button id="btn-jam-import" class="btn btn-secondary btn-sm" title="Abrir archivo .jazzjam">Abrir</button>
+              <input id="jam-file-input" type="file" accept=".jazzjam,.json" class="hidden" />
+              <button id="btn-close-jam" class="modal-close" title="Ocultar panel de Jam">✕</button>
+            </div>
+          </div>
+
+          <div class="jam-rec-row">
+            <input id="jam-author-input" type="text" class="jam-input" placeholder="Tu nombre (ej. Juan)" maxlength="22" />
+            <select id="jam-inst-select" class="compact-select" title="Sonido de tu toma">
+              <option value="piano">Piano / Teclado</option>
+              <option value="guitar">Guitarra Jazz</option>
+              <option value="bass">Contrabajo</option>
+            </select>
+            <select id="jam-turn-select" class="compact-select" title="En qué vuelta o bloque grabas">
+              <option value="1">Chorus 1</option>
+              <option value="2">Chorus 2</option>
+              <option value="3">Chorus 3</option>
+              <option value="4">Chorus 4</option>
+            </select>
+            <button id="btn-jam-rec" class="btn btn-rec btn-sm">● Grabar mi turno</button>
+            <span id="jam-rec-status" class="jam-rec-status muted">Conecta MIDI o usa el piano en pantalla</span>
+          </div>
+
+          <div id="jam-takes-list" class="jam-takes-list">
+            <div class="jam-empty muted">Aún no hay tomas grabadas. Pulsa «Grabar mi turno», improvisa sobre el backing track y comparte el enlace con otro músico.</div>
+          </div>
+        </div>
+
         <div id="chord-chart" class="chord-chart"></div>
         <div class="chart-hint">
           Clic en un compás para inspeccionar · <strong>Clic derecho</strong> (o <code>⋯</code>) para rearmonizar o añadir notas de ensayo · <strong>Shift + clic</strong> para loop.
@@ -759,6 +811,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/app.js?v=6"></script>
+  <script type="module" src="js/app.js?v=7"></script>
 </body>
 </html>
