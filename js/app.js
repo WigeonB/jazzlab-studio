@@ -440,6 +440,28 @@ function renderChart(playingBar = -1, playingBeat = -1, isSilent = false) {
 
     el.chordChart.appendChild(cell);
   });
+  if (typeof applyCoachBadgesToChart === 'function' && practiceCoach.mode !== 'off') {
+    applyCoachBadgesToChart(practiceCoach.getSummary());
+  }
+}
+
+function autoScrollToActiveBar(barIdx) {
+  const wrapper = el.viewChart;
+  if (!wrapper || wrapper.classList.contains('hidden')) return;
+  const activeCell = el.chordChart?.querySelector(`.bar-cell[data-bar="${barIdx}"]`);
+  if (!activeCell) return;
+
+  const wRect = wrapper.getBoundingClientRect();
+  const cRect = activeCell.getBoundingClientRect();
+  // Look-ahead margin: scroll smoothly BEFORE reaching the very last visible row so you can read the next line!
+  const lookAhead = Math.min(wRect.height * 0.35, cRect.height * 1.35);
+  const nearBottom = cRect.bottom > wRect.bottom - lookAhead;
+  const aboveTop = cRect.top < wRect.top + 8;
+
+  if (nearBottom || aboveTop) {
+    const targetTop = Math.max(0, wrapper.scrollTop + (cRect.top - wRect.top) - 20);
+    wrapper.scrollTo({ top: targetTop, behavior: 'smooth' });
+  }
 }
 
 function inspectBar(barIdx, chordSymbolOverride = null) {
@@ -771,7 +793,10 @@ audio.onBeat = ({ bar, beat, inCountIn, chorus, maxChoruses, chordSymbol, isSile
     }
     selectedBarIdx = bar;
     activeBeatIdx = beat;
-    if (activeView === 'chart') renderChart(bar, beat, isSilent);
+    if (activeView === 'chart') {
+      renderChart(bar, beat, isSilent);
+      if (beat === 0) autoScrollToActiveBar(bar);
+    }
     inspectBar(bar, chordSymbol);
   }
 };
@@ -1573,6 +1598,10 @@ function renderCoachUi(summary) {
   }
 
   // Paint live pass / warn / miss badges onto evaluated chart bars
+  applyCoachBadgesToChart(summary);
+}
+
+function applyCoachBadgesToChart(summary) {
   const cells = el.chordChart?.querySelectorAll('.bar-cell');
   if (!cells) return;
   cells.forEach((cell) => {
