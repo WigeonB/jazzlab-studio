@@ -108,10 +108,10 @@ export class JazzAudioEngine {
     // Chorus limit (0 = infinite)
     this.maxChoruses = 0;
 
-    // Band dynamics mode: 'waves' (up & down) | 'random' | 'manual' | 'off'
-    this.dynamicsMode = 'waves';
+    // Band dynamics mode: 'head-waves' | 'waves' (up & down) | 'random' | 'manual' | 'off'
+    this.dynamicsMode = 'head-waves';
     this.manualDynamicLevel = 2; // 1=Soft, 2=Medium, 3=Intense
-    this.currentChorusLevel = 1; // Resolved level for the current chorus (1, 2, or 3)
+    this.currentChorusLevel = 2; // Resolved level for the current chorus (1, 2, or 3)
     this.lastSectionName = null;
 
     // Mixer volumes (0..1) and mutes
@@ -814,6 +814,7 @@ export class JazzAudioEngine {
   resolveInitialChorusLevel() {
     if (this.dynamicsMode === 'manual') return this.manualDynamicLevel;
     if (this.dynamicsMode === 'off') return 2;
+    if (this.dynamicsMode === 'head-waves') return 2; // Chorus 1 (Head) in Medium (2)
     if (this.dynamicsMode === 'random') return Math.random() < 0.55 ? 1 : 2;
     // 'waves': start Soft (1) -> Medium (2) -> Intense (3) -> Soft (1) -> ...
     return 1;
@@ -822,6 +823,12 @@ export class JazzAudioEngine {
   resolveNextChorusLevel() {
     if (this.dynamicsMode === 'manual') return this.manualDynamicLevel;
     if (this.dynamicsMode === 'off') return 2;
+    if (this.dynamicsMode === 'head-waves') {
+      // Chorus 1 = Medium (2); from Chorus 2 onward = Soft (1) -> Medium (2) -> Intense (3) -> Medium (2) -> Soft (1) ...
+      if (this.chorusCount <= 1) return 2;
+      const soloWaves = [1, 2, 3, 2];
+      return soloWaves[(this.chorusCount - 2) % soloWaves.length];
+    }
     if (this.dynamicsMode === 'random') {
       // Musical random: always changes level, and never plays Intense (3) twice in a row!
       const prev = this.currentChorusLevel;

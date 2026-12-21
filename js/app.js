@@ -12,7 +12,7 @@ import {
   analyzeHarmony,
 } from './theory.js';
 import { parseIRealInput } from './ireal.js';
-import { JazzAudioEngine } from './audio.js?v=5';
+import { JazzAudioEngine } from './audio.js?v=6';
 import { PianoVisualizer } from './piano.js?v=4';
 import { PracticeRecorder } from './recorder.js';
 import { SoloAnalyzer } from './solo-analyzer.js';
@@ -844,6 +844,10 @@ el.chorusLimit.addEventListener('change', () => {
 
 el.dynamicsMode.addEventListener('change', () => {
   audio.dynamicsMode = el.dynamicsMode.value;
+  if (!audio.isPlaying) {
+    audio.currentChorusLevel = audio.resolveInitialChorusLevel();
+    el.dynButtons.forEach(b => b.classList.toggle('active', parseInt(b.dataset.lvl, 10) === audio.currentChorusLevel));
+  }
 });
 
 el.dynButtons.forEach(btn => {
