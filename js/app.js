@@ -19,6 +19,7 @@ import { SoloAnalyzer } from './solo-analyzer.js';
 import { exportSongToMidiBlob } from './midi-export.js?v=4';
 import { generateDrillSong, getReharmSuggestions } from './drills.js?v=4';
 import { AsyncJamManager } from './async-jam.js?v=7';
+import { GuidedTutorial } from './tutorial.js?v=8';
 
 const STORAGE_KEY = 'jazzlab_studio_songs_v1';
 
@@ -75,6 +76,7 @@ const el = {
   tradingMode: document.getElementById('trading-mode'),
   tradingQuickSelect: document.getElementById('trading-quick-select'),
   btnOpenJam: document.getElementById('btn-open-jam'),
+  btnTutorial: document.getElementById('btn-tutorial'),
   jamCountBadge: document.getElementById('jam-count-badge'),
   jamPanel: document.getElementById('jam-panel'),
   btnCloseJam: document.getElementById('btn-close-jam'),
@@ -1619,6 +1621,75 @@ document.addEventListener('click', (e) => {
     closeBarPopover();
   }
 });
+
+// ============================================================================
+// Interactive Guided Tutorial (Toggleable Spotlight Notes)
+// ============================================================================
+const tutorial = new GuidedTutorial([
+  {
+    selector: '.transport-bar',
+    title: 'Transporte, Pulso y Estilo',
+    body: 'Controla Play/Stop (tecla Espacio), BPM, ritmo (Swing, Bossa, Latin, 5/4, 7/8...), tonalidad, límite de vueltas y el botón rápido «Piano Comp» para silenciar el piano del trío cuando tocas tú.',
+    onEnter: () => switchView('chart'),
+  },
+  {
+    selector: '.sidebar-actions',
+    title: 'Biblioteca, iReal Pro y Ejercicios en 12 Tonos',
+    body: 'Crea tus propios charts con «Nuevo», importa temas o playlists de iReal Pro con «iReal», o genera rutinas automáticas (II-V-I, Coltrane, Backdoor) en las 12 tonalidades desde «Ejercicios».',
+  },
+  {
+    selector: '#chord-chart',
+    title: 'Chart Interactivo, Rearmonización y Notas',
+    body: 'Haz clic en cualquier compás para ver su escala y voicing. Usa clic derecho (o el botón ⋯ de cada compás) para escribir notas de ensayo o probar rearmonizaciones en 1 clic. Usa Shift + clic para crear un loop.',
+  },
+  {
+    selector: '#blind-mode-select',
+    title: 'Modo Sin Mirar (Entrenamiento Auditivo)',
+    body: 'Oculta el 50% o el 100% de los acordes para entrenar tu oído y memoria armónica. Si te pierdes en un compás, pasa el cursor por encima para espiarlo temporalmente.',
+  },
+  {
+    selector: '#trading-quick-select',
+    title: 'Trading Fours & Eights con la Batería',
+    body: 'Alterna automáticamente 4 u 8 compases tocando con la banda y 4 u 8 compases de solo de batería (manteniendo el hi-hat en 2 y 4) para practicar conversación rítmica.',
+  },
+  {
+    selector: '#btn-open-jam',
+    title: 'Jam Remoto Asíncrono',
+    body: 'Abre el estudio de Jam para grabar tu turno MIDI sincronizado al pulso (por Chorus o Trading 4s/8s) y copiar un enlace listo para WhatsApp o Discord para que otros músicos graben su turno encima.',
+  },
+  {
+    selector: '#btn-export-midi',
+    title: 'Exportar MIDI Multipista (.mid)',
+    body: 'Descarga el acompañamiento completo en un archivo .mid con 4 pistas separadas (Contrabajo, Piano, Guitarra y Batería) listo para arrastrar directo a Ableton u otro DAW.',
+  },
+  {
+    selector: '#tab-solo',
+    title: 'Solo Lab (Análisis MIDI en Vivo)',
+    body: 'Cambia a esta pestaña y toca con tu teclado MIDI para analizar en tiempo real tus Guide Tones (3ª y 7ª), tensiones, arpegios, ritmo y ver un mapa de calor armónico compás por compás.',
+  },
+  {
+    selector: '#btn-midi-audio-quick',
+    title: 'Audio MIDI (Ableton / VST) y Sustain',
+    body: 'Si tocas usando tus propios plugins en Ableton o el sonido de tu piano digital, apaga «Audio MIDI» para que no suene doble mientras JazzLab sigue analizando tus notas y grabando tus Jams.',
+  },
+  {
+    selector: '#dynamics-mode',
+    title: 'Dinámica de Banda y Herramientas de Práctica',
+    body: 'Configura «Head Medio → Solo en olas» para que el tema respire cada vuelta, alterna entre 2 estilos, activa compases mudos para tu pulso interno o sube el tempo y transpone automáticamente.',
+  },
+  {
+    selector: '.piano-dock',
+    title: 'Piano Virtual Interactivo',
+    body: 'Muestra en tiempo real los Guide Tones (3ª y 7ª), la escala recomendada, voicings rootless y las teclas que tocas por MIDI (o las que grabaron tus amigos en un Jam Remoto).',
+  },
+], {
+  onToggle: (isActive) => {
+    el.btnTutorial?.classList.toggle('is-active', isActive);
+    if (el.btnTutorial) el.btnTutorial.textContent = isActive ? '✕ Salir Guía' : '? Tutorial';
+  },
+});
+
+el.btnTutorial?.addEventListener('click', () => tutorial.toggle());
 
 // ============================================================================
 // Init (including URL #song=... shared arrangement loader!)
