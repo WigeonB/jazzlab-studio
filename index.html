@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/styles.css?v=8" />
+  <link rel="stylesheet" href="css/styles.css?v=9" />
 </head>
 <body>
   <div class="app-shell" data-mobile-tab="chart">
@@ -180,6 +180,13 @@
             <option value="half">Ocultar 50%</option>
             <option value="all">Modo Ciego</option>
           </select>
+          <select id="coach-mode-select" class="toolbar-select" title="Monitorear y evaluar tu práctica MIDI en tiempo real">
+            <option value="off">Evaluar: Off</option>
+            <option value="chords">Evaluar: Acordes</option>
+            <option value="guides">Evaluar: Guide Tones</option>
+            <option value="changes">Evaluar: Cambios</option>
+            <option value="scales">Evaluar: Escalas</option>
+          </select>
           <select id="trading-quick-select" class="toolbar-select" title="Trading Fours / Eights con la batería">
             <option value="off">Trading: Off</option>
             <option value="4s">Trading 4s</option>
@@ -200,6 +207,20 @@
           Compás mudo — mantén el pulso interno
         </div>
         <div id="trading-banner" class="trading-banner hidden"></div>
+
+        <!-- LIVE PRACTICE COACH / EXERCISE MONITOR BAR -->
+        <div id="coach-bar" class="coach-bar hidden">
+          <div class="coach-metrics">
+            <span class="coach-pill coach-score-pill">Precisión <strong id="coach-score-val">—</strong></span>
+            <span class="coach-pill">Logrados <strong id="coach-passed-val">0/0</strong></span>
+            <span class="coach-pill">Racha <strong id="coach-streak-val">0</strong></span>
+          </div>
+          <div id="coach-feedback" class="coach-feedback">Toca los acordes sobre el chart o un ejercicio de 12 tonos.</div>
+          <div class="coach-actions">
+            <button id="btn-coach-reset" class="btn btn-secondary btn-sm" title="Reiniciar evaluación">Reiniciar</button>
+            <button id="btn-coach-close" class="modal-close" title="Desactivar evaluador">✕</button>
+          </div>
+        </div>
 
         <!-- ASYNC REMOTE JAM STUDIO STRIP (collapsible, keeps chart visible while recording!) -->
         <div id="jam-panel" class="jam-panel hidden">
@@ -786,6 +807,16 @@
             Tempo (BPM)
             <input id="drill-tempo" type="number" min="50" max="240" value="124" />
           </label>
+          <label>
+            Evaluar mi práctica (MIDI)
+            <select id="drill-coach-mode">
+              <option value="chords">Acordes / Voicings (3ª y 7ª)</option>
+              <option value="guides">Guide Tones &amp; Voice Leading</option>
+              <option value="changes">Cambios / Target Notes (Solo)</option>
+              <option value="scales">Escalas / Arpegios</option>
+              <option value="off">Sin evaluación (Libre)</option>
+            </select>
+          </label>
         </div>
       </div>
       <div class="modal-footer">
@@ -814,6 +845,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/app.js?v=8"></script>
+  <script type="module" src="js/app.js?v=9"></script>
 </body>
 </html>

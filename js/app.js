@@ -20,6 +20,7 @@ import { exportSongToMidiBlob } from './midi-export.js?v=4';
 import { generateDrillSong, getReharmSuggestions } from './drills.js?v=4';
 import { AsyncJamManager } from './async-jam.js?v=7';
 import { GuidedTutorial } from './tutorial.js?v=8';
+import { PracticeCoach } from './practice-coach.js?v=9';
 
 const STORAGE_KEY = 'jazzlab_studio_songs_v1';
 
@@ -42,6 +43,7 @@ const audio = new JazzAudioEngine();
 const recorder = new PracticeRecorder();
 const soloAnalyzer = new SoloAnalyzer();
 const asyncJam = new AsyncJamManager();
+const practiceCoach = new PracticeCoach();
 const piano = new PianoVisualizer(
   document.getElementById('piano-container'),
   document.getElementById('theory-info'),
@@ -72,7 +74,16 @@ const el = {
   drillCycle: document.getElementById('drill-cycle'),
   drillKey: document.getElementById('drill-key'),
   drillTempo: document.getElementById('drill-tempo'),
+  drillCoachMode: document.getElementById('drill-coach-mode'),
   btnGenerateDrill: document.getElementById('btn-generate-drill'),
+  coachModeSelect: document.getElementById('coach-mode-select'),
+  coachBar: document.getElementById('coach-bar'),
+  coachScoreVal: document.getElementById('coach-score-val'),
+  coachPassedVal: document.getElementById('coach-passed-val'),
+  coachStreakVal: document.getElementById('coach-streak-val'),
+  coachFeedback: document.getElementById('coach-feedback'),
+  btnCoachReset: document.getElementById('btn-coach-reset'),
+  btnCoachClose: document.getElementById('btn-coach-close'),
   tradingMode: document.getElementById('trading-mode'),
   tradingQuickSelect: document.getElementById('trading-quick-select'),
   btnOpenJam: document.getElementById('btn-open-jam'),
@@ -489,6 +500,16 @@ function handlePlayedNote(midi, velocity = 0.72) {
     isPlaying: audio.isPlaying,
   });
 
+  if (practiceCoach.mode !== 'off') {
+    practiceCoach.recordNote(midi, {
+      bar: selectedBarIdx,
+      beat: activeBeatIdx,
+      chordSymbol: activeChordSymbol,
+      useFlats,
+      isPlaying: audio.isPlaying,
+    });
+  }
+
   // 3. Batch DOM update onto next animation frame so MIDI stays snappy
   if (evt && !soloRafPending) {
     soloRafPending = true;
@@ -733,6 +754,11 @@ audio.onBeat = ({ bar, beat, inCountIn, chorus, maxChoruses, chordSymbol, isSile
       : `Vuelta ${chorusStr} · ${dynamicLabel || ''}${styleNote}`;
     const curLvl = audio.dynamicsMode === 'manual' ? audio.manualDynamicLevel : (audio.dynamicsMode === 'off' ? 2 : audio.currentChorusLevel);
     el.dynButtons.forEach(b => b.classList.toggle('active', parseInt(b.dataset.lvl, 10) === curLvl));
+    if (practiceCoach.mode !== 'off') {
+      const s = getActiveSong();
+      const useF = prefersFlats(transposeKeyName(s?.key || 'C', audio.transpose));
+      practiceCoach.enterBar(bar, chordSymbol, useF, true);
+    }
     el.silentBanner.classList.toggle('hidden', !isSilent);
     if (el.tradingBanner) {
       if (tradingStatusText) {
@@ -751,6 +777,7 @@ audio.onBeat = ({ bar, beat, inCountIn, chorus, maxChoruses, chordSymbol, isSile
 };
 
 audio.onStop = () => {
+  practiceCoach.flushCurrentBar();
   if (asyncJam.isRecording) {
     const saved = asyncJam.stopRecording(true);
     if (saved) showToast(`Toma guardada: ${saved.author} (${saved.notes.length} notas)`);
@@ -1522,8 +1549,61 @@ el.btnGenerateDrill?.addEventListener('click', () => {
   saveSongs();
   el.drillsModal?.classList.add('hidden');
   selectSong(drill.id);
+  const chosenCoach = el.drillCoachMode?.value || 'off';
+  setCoachMode(chosenCoach);
   showToast(`Ejercicio generado: ${drill.title}`);
 });
+
+// ============================================================================
+// Live Practice Coach / Exercise Evaluator UI
+// ============================================================================
+function renderCoachUi(summary) {
+  if (!el.coachBar) return;
+  el.coachBar.classList.toggle('hidden', !summary.active);
+  if (el.coachModeSelect) el.coachModeSelect.value = summary.mode;
+  if (el.coachScoreVal) el.coachScoreVal.textContent = summary.avgScore !== null ? `${summary.avgScore}%` : '—';
+  if (el.coachPassedVal) el.coachPassedVal.textContent = `${summary.passed}/${summary.total}`;
+  if (el.coachStreakVal) el.coachStreakVal.textContent = String(summary.streak);
+  if (el.coachFeedback) {
+    el.coachFeedback.textContent = summary.lastFeedback;
+    el.coachFeedback.classList.remove('is-pass', 'is-warn', 'is-miss');
+    if (summary.lastStatus === 'pass') el.coachFeedback.classList.add('is-pass');
+    else if (summary.lastStatus === 'warn') el.coachFeedback.classList.add('is-warn');
+    else if (summary.lastStatus === 'miss') el.coachFeedback.classList.add('is-miss');
+  }
+
+  // Paint live pass / warn / miss badges onto evaluated chart bars
+  const cells = el.chordChart?.querySelectorAll('.bar-cell');
+  if (!cells) return;
+  cells.forEach((cell) => {
+    const idx = parseInt(cell.dataset.bar, 10);
+    const res = summary.active ? summary.barResults.get(idx) : null;
+    cell.classList.remove('coach-pass', 'coach-warn', 'coach-miss');
+    let badge = cell.querySelector('.coach-bar-badge');
+    if (res) {
+      cell.classList.add(`coach-${res.status}`);
+      if (!badge) {
+        badge = document.createElement('span');
+        badge.className = 'coach-bar-badge';
+        cell.appendChild(badge);
+      }
+      badge.textContent = res.status === 'pass' ? '✓' : res.status === 'warn' ? '~' : '✕';
+      badge.title = res.detail;
+    } else if (badge) {
+      badge.remove();
+    }
+  });
+}
+
+function setCoachMode(mode) {
+  practiceCoach.setMode(mode);
+  renderCoachUi(practiceCoach.getSummary());
+}
+
+practiceCoach.onUpdate = (summary) => renderCoachUi(summary);
+el.coachModeSelect?.addEventListener('change', () => setCoachMode(el.coachModeSelect.value));
+el.btnCoachReset?.addEventListener('click', () => practiceCoach.reset());
+el.btnCoachClose?.addEventListener('click', () => setCoachMode('off'));
 
 // Floating Bar Popover (Reharmonize + Rehearsal Cue)
 function openBarPopover(barIdx, clientX, clientY) {
@@ -1630,7 +1710,12 @@ const tutorial = new GuidedTutorial([
     selector: '.transport-bar',
     title: 'Transporte, Pulso y Estilo',
     body: 'Controla Play/Stop (tecla Espacio), BPM, ritmo (Swing, Bossa, Latin, 5/4, 7/8...), tonalidad, límite de vueltas y el botón rápido «Piano Comp» para silenciar el piano del trío cuando tocas tú.',
-    onEnter: () => switchView('chart'),
+    onEnter: () => setActiveView('chart'),
+  },
+  {
+    selector: '#coach-mode-select',
+    title: 'Evaluador de Ejercicios en Vivo',
+    body: 'Elige qué quieres que JazzLab monitoree mientras tocas por MIDI (o en el piano): Acordes/Voicings, Guide Tones (3ª y 7ª), Cambios de Solo o Escalas. Marca cada compás en verde, ámbar o rojo con feedback instantáneo.',
   },
   {
     selector: '.sidebar-actions',

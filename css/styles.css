@@ -1441,3 +1441,92 @@ textarea { font-family: var(--font-mono); font-size: 12.5px; line-height: 1.5; r
   align-items: center;
   gap: 6px;
 }
+
+/* ============================================================================
+   Live Practice Coach / Exercise Evaluator
+   ============================================================================ */
+.coach-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 9px 12px;
+  margin-bottom: 10px;
+  background: var(--bg-1);
+  border: 1px solid var(--line-strong);
+  border-left: 3px solid var(--brass);
+  border-radius: 9px;
+}
+
+.coach-metrics {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.coach-pill {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 3px 8px;
+}
+
+.coach-pill strong {
+  color: var(--text-1);
+  margin-left: 3px;
+  font-family: 'JetBrains Mono', monospace;
+}
+
+.coach-score-pill strong {
+  color: var(--brass);
+}
+
+.coach-feedback {
+  flex: 1;
+  min-width: 180px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.coach-feedback.is-pass { color: #4eb883; }
+.coach-feedback.is-warn { color: #e2b25c; }
+.coach-feedback.is-miss { color: #f07171; }
+
+.coach-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.bar-cell.coach-pass {
+  border-color: rgba(78, 184, 131, 0.55);
+  box-shadow: inset 0 -2px 0 rgba(78, 184, 131, 0.75);
+}
+
+.bar-cell.coach-warn {
+  border-color: rgba(226, 178, 92, 0.55);
+  box-shadow: inset 0 -2px 0 rgba(226, 178, 92, 0.75);
+}
+
+.bar-cell.coach-miss {
+  border-color: rgba(240, 113, 113, 0.55);
+  box-shadow: inset 0 -2px 0 rgba(240, 113, 113, 0.75);
+}
+
+.coach-bar-badge {
+  position: absolute;
+  bottom: 5px;
+  right: 7px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  pointer-events: none;
+}
+
+.bar-cell.coach-pass .coach-bar-badge { color: #4eb883; }
+.bar-cell.coach-warn .coach-bar-badge { color: #e2b25c; }
+.bar-cell.coach-miss .coach-bar-badge { color: #f07171; }
